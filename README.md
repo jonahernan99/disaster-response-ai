@@ -15,8 +15,8 @@ It will grow into four connected parts:
 Everything runs on free, public data and a single laptop GPU (plus free Kaggle notebooks for
 long training runs). No paid APIs.
 
-> **Status:** early. Module 0 (data) is in progress. Results are added only after they are
-> measured and checked.
+> **Status:** early. Module 0 (shared data) is done: 49,888 Colombian and Canadian events in
+> one table. Results are added only after they are measured and checked.
 
 ## One project, one module per course
 
@@ -27,6 +27,7 @@ solutions or group work.
 
 | Course | Term | Module in this project | Status |
 |---|---|---|---|
+| (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
 | Principles of Data Analytics | 1 | Hypothesis tests, ANOVA, non-parametric tests and seasonality of disaster impacts | Planned |
 | Advanced Databases | 1 | PostgreSQL + PostGIS store: indexes, query plans, transactions, streaming ingestion of live alerts | Planned |
 | Machine Learning | 1 | Impact prediction, risk profiles of municipalities (clustering, PCA), a small reinforcement-learning relief-allocation simulator | Planned |
@@ -56,11 +57,73 @@ by the code and never committed.
 
 Non-commercial sources are used for research and learning only.
 
-## Install
+## Module 0: one events table
+
+`disasterai build` turns the official records of both countries into one table,
+`data/processed/events.csv`, with one row per event and the same columns for every source:
+dates, hazard, department/province and municipality, coordinates, deaths, injured, missing,
+people and families affected, evacuated, homes destroyed or damaged, costs and the source's
+own description. Built from the downloads of 2026-12-11:
+
+| | Colombia (UNGRD) | Canada (CDD) |
+|---|---|---|
+| Events | 48,399 | 1,489 |
+| Period | 2019-01-01 to 2025-12-31 | 1900-01-10 to 2022-12-22 |
+| With coordinates | 48,206 (municipality centre) | 1,470 (point or polygon) |
+| With a written description | 22,541 (Spanish, 2023 onward) | 1,489 (English) |
+| Most frequent hazards | wildfire 20,993, flood 8,949, mass movement 8,724 | storm 369, flood 354, transport accident 154 |
+
+The two databases are not equivalent and should not be compared directly. UNGRD logs every
+emergency reported to it, however small; the Canadian Disaster Database keeps only significant
+disasters (for example 10 or more deaths, or 100 or more people affected or evacuated). The
+descriptions (22,541 Spanish situation notes and 1,489 English summaries) will feed the NLP
+modules.
+
+### Hazards
+
+Each source names events its own way. [`data/hazards.csv`](src/disasterai/data/hazards.csv) maps
+every raw label to one of 17 shared hazards (flood, wildfire, storm, mass movement, ...) in four
+groups (natural, technological, conflict, other). Labels the table does not know become `other`
+and are counted in the quality report; nothing is guessed.
+
+### Problems found in the source data
+
+Found while building the table; every fix is counted in `data/processed/quality.json`.
+
+- **Wildfires were renamed.** UNGRD used `INCENDIO DE COBERTURA VEGETAL` until 2022 and
+  `INCENDIO FORESTAL` from 2023. Counting only one label would make wildfires seem to appear
+  or vanish; both map to `wildfire`.
+- **Broken municipality codes.** Codes lose their leading zero (`5656` for `05656`) or are
+  stored as numbers (`94,001.00`); both are normalized. 192 rows are recorded for a whole
+  department, not a municipality, and stay at department level.
+- **The 2025 release has no real codes.** Its DIVIPOLA column is a running number (`20045`,
+  `20046`, ...), so its municipalities are found by department and municipality name instead.
+- **Short names.** UNGRD writes `CALI` and `CUCUTA` where DANE writes `SANTIAGO DE CALI` and
+  `SAN JOSÉ DE CÚCUTA`. Such names are learned from earlier rows whose code and department
+  agree, looking only inside the department (`MANAURE` in Cesar is not `MANAURE` in
+  La Guajira).
+  - *Check:* learning from 2019-2022 only, name lookup agrees with the official code in
+    16,003 of 16,003 valid 2023-2024 rows. It places 6,479 of the 6,506 rows of 2025 at
+    municipality level; the other 27 are whole-department events or Belén de Bajirá, a
+    municipality missing from the DIVIPOLA table.
+- **Bogotá under Cundinamarca.** 232 rows name a department that disagrees with their code,
+  mostly Bogotá filed under Cundinamarca; the code wins.
+- **Lost accents.** Some labels contain the Unicode replacement character where an accented
+  letter was (`INUNDACI�N`); it matches exactly one letter.
+- **Canada stops in 2022.** The open-data extract was updated in February 2026, but its latest
+  event is from December 2022. 149 events span several provinces and 19 happened outside
+  Canada; those keep no province or no coordinates.
+- **Yearly counts swing a lot.** Colombia logged 3,945 events in 2021 and 13,665 in 2022.
+  Whether this reflects hazards or changes in reporting is a question for the analytics module;
+  no conclusion is drawn here.
+
+## Usage
 
 ```bash
 pip install -e ".[dev]"
-disasterai --version
+disasterai sources            # every raw file, with its licence and URL
+disasterai download           # about 40 MB into data/raw
+disasterai build              # data/processed/events.csv and quality.json
 ```
 
 ## Licence
