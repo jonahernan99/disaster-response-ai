@@ -1,0 +1,151 @@
+"""Small stand-ins for the raw downloads, in the same formats as the real files."""
+
+import csv
+from datetime import datetime
+
+import pytest
+from openpyxl import Workbook
+
+from disasterai import colombia
+
+DIVIPOLA_CSV = """\
+"cod_dpto","dpto","cod_mpio","nom_mpio","tipo_municipio","longitud","latitud"
+"05","ANTIOQUIA","05001","MEDELLÍN","Municipio","-75,581775","6,246631"
+"11","BOGOTÁ, D.C.","11001","BOGOTÁ, D.C.","Municipio","-74,107807","4,64829"
+"19","CAUCA","19760","SOTARÁ - PAISPAMBA","Municipio","-76,612",""
+"20","CESAR","20443","MANAURE BALCÓN DEL CESAR","Municipio","-73,0","10,3"
+"44","LA GUAJIRA","44560","MANAURE","Municipio","-72,4","11,7"
+"52","NARIÑO","52001","PASTO","Municipio","-77,28","1,21"
+"76","VALLE DEL CAUCA","76001","SANTIAGO DE CALI","Municipio","-76,52","3,43"
+"""
+
+_COUNTS_2025 = {
+    "muertos": "0",
+    "heridos": "0",
+    "desapa": "0",
+    "personas": "4",
+    "familias": "1",
+    "viv_destru": "0",
+    "viv_aver": "1",
+}
+
+
+@pytest.fixture
+def divipola_path(tmp_path):
+    path = tmp_path / "divipola.csv"
+    path.write_text(DIVIPOLA_CSV, encoding="utf-8")
+    return path
+
+
+def _write_csv(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _ungrd_row(code_column, code, department, municipality, event, date, counts, comment=None):
+    row = {"fecha": f"{date}T00:00:00.000", "departamento": department}
+    row.update({"municipio": municipality, "evento": event, code_column: code})
+    row.update(counts)
+    if comment is not None:
+        row["comentarios"] = comment
+    return row
+
+
+@pytest.fixture
+def raw_dir(tmp_path, divipola_path):
+    """A raw folder with every file that ``disasterai build`` reads."""
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / f"divipola-{colombia.DIVIPOLA_DATASET}.csv").write_text(DIVIPOLA_CSV, encoding="utf-8")
+    old, mid, new = colombia.UNGRD_DATASETS
+    counts_old = {column: "1" for column in old.columns.values()}
+    _write_csv(
+        raw / f"ungrd-{old.id}.csv",
+        [
+            _ungrd_row(
+                old.code_column,
+                "76001",
+                "VALLE DEL CAUCA",
+                "CALI",
+                "INUNDACION",
+                "2019-05-02",
+                counts_old,
+            ),
+            _ungrd_row(
+                old.code_column,
+                "5001",
+                "ANTIOQUIA",
+                "MEDELLIN",
+                "INCENDIO DE COBERTURA VEGETAL",
+                "2020-02-10",
+                counts_old,
+            ),
+        ],
+    )
+    _write_csv(
+        raw / f"ungrd-{mid.id}.csv",
+        [
+            _ungrd_row(
+                mid.code_column,
+                "11001",
+                "CUNDINAMARCA",
+                "BOGOTA",
+                "INCENDIO FORESTAL",
+                "2024-01-20",
+                counts_old,
+                comment="CDGRD INFORMA: incendio forestal en los cerros orientales.",
+            )
+        ],
+    )
+    _write_csv(
+        raw / f"ungrd-{new.id}.csv",
+        [
+            # A running number where the DIVIPOLA code should be, as in the real file.
+            _ungrd_row(
+                new.code_column,
+                "20045",
+                "VALLE DEL CAUCA",
+                "CALI",
+                "VENDAVAL",
+                "2025-03-01",
+                _COUNTS_2025,
+                comment="",
+            ),
+            _ungrd_row(
+                new.code_column,
+                "20046",
+                "BOLIVAR",
+                "DEPARTAMENTO",
+                "SEQUIA",
+                "2025-03-02",
+                _COUNTS_2025,
+                comment="Sequía en todo el departamento.",
+            ),
+        ],
+    )
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(
+        [
+            "EVENT_ID",
+            "EVENT_TYPE",
+            "EVENT_TYPE_DESCRIPTION",
+            "EVENT_START_DATE",
+            "EVENT_END_DATE",
+            "DEAD",
+            "PLACE",
+            "COMMENT",
+            "TOTAL_COST",
+            "GEOG_OBJ",
+            "PROVINCES_AFFECTED / PROVINCES AFFECTÉES",
+        ]
+    )
+    sheet.append(
+        [7, "FL", "Flood", datetime(2013, 6, 19), None, 5, "Calgary AB", "Flood."]
+        + [6e9, "POINT (-114.07 51.05)", "AB"]
+    )
+    workbook.save(raw / "cdd-extract-en.xlsx")
+    return raw

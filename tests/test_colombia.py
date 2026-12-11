@@ -7,23 +7,10 @@ from disasterai.hazards import HazardTable
 
 LOST = chr(0xFFFD)  # what the source files contain where an accented letter was lost
 
-DIVIPOLA_CSV = """\
-"cod_dpto","dpto","cod_mpio","nom_mpio","tipo_municipio","longitud","latitud"
-"05","ANTIOQUIA","05001","MEDELLÍN","Municipio","-75,581775","6,246631"
-"11","BOGOTÁ, D.C.","11001","BOGOTÁ, D.C.","Municipio","-74,107807","4,64829"
-"19","CAUCA","19760","SOTARÁ - PAISPAMBA","Municipio","-76,612",""
-"20","CESAR","20443","MANAURE BALCÓN DEL CESAR","Municipio","-73,0","10,3"
-"44","LA GUAJIRA","44560","MANAURE","Municipio","-72,4","11,7"
-"52","NARIÑO","52001","PASTO","Municipio","-77,28","1,21"
-"76","VALLE DEL CAUCA","76001","SANTIAGO DE CALI","Municipio","-76,52","3,43"
-"""
-
 
 @pytest.fixture
-def gazetteer(tmp_path):
-    path = tmp_path / "divipola.csv"
-    path.write_text(DIVIPOLA_CSV, encoding="utf-8")
-    return co.Gazetteer(co.read_divipola(path))
+def gazetteer(divipola_path):
+    return co.Gazetteer(co.read_divipola(divipola_path))
 
 
 def row(code, department, municipality, event="INUNDACION", **extra):
