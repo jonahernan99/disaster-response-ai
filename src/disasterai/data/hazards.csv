@@ -1,0 +1,107 @@
+source,label,hazard,group,note
+ungrd,INUNDACION,flood,natural,
+ungrd,CRECIENTE SUBITA,flood,natural,flash flood
+ungrd,AVENIDA TORRENCIAL,flood,natural,torrential flash flood carrying debris
+ungrd,MOVIMIENTO EN MASA,mass_movement,natural,landslides and other slope failures
+ungrd,INCENDIO DE COBERTURA VEGETAL,wildfire,natural,label used until 2022
+ungrd,INCENDIO FORESTAL,wildfire,natural,label used from 2023
+ungrd,VENDAVAL,storm,natural,windstorm
+ungrd,TEMPORAL,storm,natural,prolonged storm
+ungrd,LLUVIAS,storm,natural,heavy rain
+ungrd,GRANIZADA,storm,natural,hail
+ungrd,TORMENTA ELECTRICA,storm,natural,lightning storm
+ungrd,CICLON TROPICAL: DEPRESION/TORMENTA/HURACAN,storm,natural,
+ungrd,ONDA TROPICAL,storm,natural,tropical wave
+ungrd,HELADA,extreme_temperature,natural,frost
+ungrd,SEQUIA,drought,natural,
+ungrd,SISMO,earthquake,natural,
+ungrd,ACTIVACION VOLCANICA,volcanic,natural,
+ungrd,ACTIVIDAD VOLCANICA,volcanic,natural,
+ungrd,DIAPIRISMO,volcanic,natural,mud volcano activity
+ungrd,EROSION,erosion,natural,
+ungrd,EROSION COSTERA,erosion,natural,
+ungrd,COVID-19,epidemic,natural,
+ungrd,DESABASTECIMIENTO DE AGUA,water_shortage,other,cause not recorded
+ungrd,RACIONAMIENTO,water_shortage,other,rationing; cause not recorded
+ungrd,INCENDIO ESTRUCTURAL,structural_fire,technological,
+ungrd,ACCIDENTE TRANSPORTE TERRESTRE,transport_accident,technological,
+ungrd,ACCIDENTE DE TRANSPORTE TERRESTRE,transport_accident,technological,
+ungrd,ACCIDENTE TRANSPORTE AEREO,transport_accident,technological,
+ungrd,ACCIDENTE AEREO,transport_accident,technological,
+ungrd,ACCIDENTE TRANSPORTE MARITIMO O FLUVIAL,transport_accident,technological,
+ungrd,ACCIDENTE MARITIMO,transport_accident,technological,
+ungrd,ACCIDENTE FLUVIAL,transport_accident,technological,
+ungrd,INCENDIO VEHICULAR,transport_accident,technological,vehicle fire
+ungrd,ACCIDENTE MINERO,technological_accident,technological,mining accident
+ungrd,ACCIDENTE TECNOLOGICO,technological_accident,technological,
+ungrd,COLAPSO ESTRUCTURAL,technological_accident,technological,
+ungrd,COLAPSO,technological_accident,technological,
+ungrd,FALLA ESTRUCTURAL,technological_accident,technological,
+ungrd,EXPLOSION,technological_accident,technological,
+ungrd,DERRAME,technological_accident,technological,spill
+ungrd,FUGA,technological_accident,technological,leak
+ungrd,CONTAMINACION,technological_accident,technological,
+ungrd,CONTAMINACION AMBIENTAL,technological_accident,technological,
+ungrd,INCENDIO,other,other,fire of unspecified kind
+ungrd,CONATO,other,other,incipient fire of unspecified kind
+ungrd,QUEMA,other,other,open burning; wildfire or not is unknown
+ungrd,INMERSION,other,other,drowning
+ungrd,IMERSION,other,other,drowning (misspelled in the source)
+ungrd,AGLOMERACION DE PUBLICO,other,other,crowd incident
+ungrd,ACCIDENTE,other,other,accident of unspecified kind
+ungrd,AMENAZAS CONCATENADAS O COMPLEJAS,other,other,compound hazards
+ungrd,EVENTO MAYOR,other,other,
+ungrd,CASO FORTUITO,other,other,
+ungrd,DANO,other,other,damage of unspecified cause
+ungrd,OTROS,other,other,
+ungrd,NO REGISTRA,other,other,not recorded
+ungrd,0,other,other,not recorded
+cdd,FL,flood,natural,Flood
+cdd,SS,flood,natural,Storm Surge
+cdd,LS,mass_movement,natural,Landslide
+cdd,AV,mass_movement,natural,Avalanche
+cdd,WF,wildfire,natural,Wildfire
+cdd,ST,storm,natural,Storms and Severe Thunderstorms
+cdd,SW,storm,natural,Winter Storm
+cdd,TO,storm,natural,Tornado
+cdd,HU,storm,natural,Hurricane / Typhoon / Tropical Storm
+cdd,SO,storm,natural,Storm - Unspecified / Other
+cdd,CE,extreme_temperature,natural,Cold Event
+cdd,HE,extreme_temperature,natural,Heat Event
+cdd,DR,drought,natural,Drought
+cdd,EQ,earthquake,natural,Earthquake
+cdd,TS,tsunami,natural,Tsunami
+cdd,VO,volcanic,natural,Volcano
+cdd,EP,epidemic,natural,Epidemic
+cdd,PA,epidemic,natural,Pandemic
+cdd,IN,other,natural,Infestation
+cdd,GS,other,natural,Geomagnetic Storm
+cdd,FE,structural_fire,technological,Fire - Residential
+cdd,FI,structural_fire,technological,Fire - Non-Residential
+cdd,FV,transport_accident,technological,Fire - Vehicle
+cdd,AA,transport_accident,technological,Air
+cdd,MA,transport_accident,technological,Marine
+cdd,RA,transport_accident,technological,Rail
+cdd,VA,transport_accident,technological,Vehicle
+cdd,EI,technological_accident,technological,Explosion - Non-Residential
+cdd,ER,technological_accident,technological,Explosion - Residential
+cdd,ZD,technological_accident,technological,Hazardous chemicals - Derailment Release
+cdd,ZF,technological_accident,technological,Hazardous chemicals - Fire
+cdd,ZL,technological_accident,technological,Hazardous chemicals - Leak / Spill Release
+cdd,ZM,technological_accident,technological,Hazardous chemicals - Marine Release
+cdd,ZV,technological_accident,technological,Hazardous chemicals - Vehicle Release
+cdd,IC,technological_accident,technological,Infrastructure failure - Communications
+cdd,IE,technological_accident,technological,Infrastructure failure - Energy
+cdd,IM,technological_accident,technological,Infrastructure failure - Manufacturing / Industry
+cdd,IT,technological_accident,technological,Infrastructure failure - Transportation
+cdd,IW,technological_accident,technological,Infrastructure failure - Water
+cdd,SD,other,technological,Space Debris
+cdd,AI,conflict,conflict,Arson - Non-Residential
+cdd,AR,conflict,conflict,Arson - Residential
+cdd,CD,conflict,conflict,Disturbance / Demonstrations
+cdd,CR,conflict,conflict,Rioting
+cdd,HA,conflict,conflict,Hijacking - Air
+cdd,TA,conflict,conflict,Terrorist - Bomb Attacks
+cdd,TC,conflict,conflict,Terrorist - Chemical
+cdd,TK,conflict,conflict,Terrorist - Kidnapping / Murder
+cdd,TT,conflict,conflict,Terrorist - Shootings
