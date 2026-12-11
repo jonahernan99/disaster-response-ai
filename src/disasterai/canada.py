@@ -143,7 +143,8 @@ def cdd_events(
         geometry = parse_geometry(row.get("GEOG_OBJ"))
         latitude, longitude, method = geometry if geometry else (None, None, "none")
         if OUTSIDE_CANADA in provinces:
-            method = "outside_canada"
+            # Keep these events (they affected Canadians) but off the map of Canada.
+            latitude, longitude, method = None, None, "outside_canada"
             quality["outside_canada"] += 1
 
         cost = _number(row.get("TOTAL_COST"), "TOTAL_COST", quality)

@@ -65,7 +65,7 @@ def sheet(tmp_path):
     )
     ws.append(
         [3, "TS", "Tsunami", datetime(2004, 12, 26), None, 0, 2, 0, "Indian Ocean"]
-        + [None, "NULL", None, "IN"]
+        + [None, "NULL", "POINT (95.9 3.3)", "IN"]
     )
     ws.append([None] * len(HEADER))  # trailing empty row, as in the real extract
     path = tmp_path / "cdd.xlsx"
@@ -99,6 +99,7 @@ def test_cdd_events(sheet):
     assert fire.evacuated is None  # "about 90000" is not a number
 
     assert tsunami.location_method == "outside_canada"
+    assert tsunami.latitude is None and tsunami.longitude is None
     assert tsunami.total_cost is None and tsunami.cost_currency is None
 
     assert quality["rows"] == 3
