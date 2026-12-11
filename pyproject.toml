@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "disaster-response-ai"
+version = "0.1.0"
+description = "Open-data disaster response toolkit for Canada, Colombia and the world: impact analytics, damage assessment and crisis-message NLP."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Jonathan Yesid Hernandez Bautista" }]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["disaster-response", "humanitarian", "open-data", "canada", "colombia", "machine-learning"]
+dependencies = ["openpyxl>=3.1"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+disasterai = "disasterai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+disasterai = ["data/*.csv"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
