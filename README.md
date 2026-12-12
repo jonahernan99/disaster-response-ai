@@ -15,8 +15,8 @@ It will grow into four connected parts:
 Everything runs on free, public data and a single laptop GPU (plus free Kaggle notebooks for
 long training runs). No paid APIs.
 
-> **Status:** early. Module 0 (shared data) is done: 49,888 Colombian and Canadian events in
-> one table. Results are added only after they are measured and checked.
+> **Status:** early. Module 0 (shared data) and module 1 (analytics) are done. Results are
+> added only after they are measured and checked.
 
 ## One project, one module per course
 
@@ -28,7 +28,7 @@ solutions or group work.
 | Course | Term | Module in this project | Status |
 |---|---|---|---|
 | (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
-| Principles of Data Analytics | 1 | Hypothesis tests, ANOVA, non-parametric tests and seasonality of disaster impacts | Planned |
+| Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
 | Advanced Databases | 1 | PostgreSQL + PostGIS store: indexes, query plans, transactions, streaming ingestion of live alerts | Planned |
 | Machine Learning | 1 | Impact prediction, risk profiles of municipalities (clustering, PCA), a small reinforcement-learning relief-allocation simulator | Planned |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
@@ -53,6 +53,7 @@ by the code and never committed.
 | [Copernicus EMS](https://mapping.emergency.copernicus.eu/) | Damage grading maps of real activations, including Colombia 2026 | Free, with attribution |
 | [Maxar Open Data](https://maxar-opendata.s3.amazonaws.com/events/catalog.json) | Event imagery, including 2023 Canadian wildfires | CC BY-NC 4.0 |
 | [HumAID](https://huggingface.co/datasets/QCRI/HumAID-all) | 77k labelled crisis tweets from 19 disasters | CC BY-NC-SA 4.0 |
+| [Oceanic Niño Index](https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php) (NOAA) | Monthly El Niño / La Niña indicator | Public domain |
 | [USGS](https://earthquake.usgs.gov/earthquakes/feed/) and [GDACS](https://www.gdacs.org/) feeds | Live earthquake and global disaster alerts | Public |
 
 Non-commercial sources are used for research and learning only.
@@ -114,8 +115,31 @@ Found while building the table; every fix is counted in `data/processed/quality.
   event is from December 2022. 149 events span several provinces and 19 happened outside
   Canada; those keep no province or no coordinates.
 - **Yearly counts swing a lot.** Colombia logged 3,945 events in 2021 and 13,665 in 2022.
-  Whether this reflects hazards or changes in reporting is a question for the analytics module;
-  no conclusion is drawn here.
+  The analytics module links part of this to La Niña (below), but reporting changes cannot be
+  ruled out.
+
+## Module 1: analytics
+
+Four questions about Colombia's 48,399 reported emergencies, answered in the
+[analytics report](reports/analytics/README.md) (`disasterai analyze`), with effect sizes next to
+every p-value:
+
+1. **Seasonality.** Every hazard follows the climate: floods peak in April-June and
+   October-November, landslides in March-June and November, wildfires in January-March and
+   September (months with at least 1.2 times the events their length predicts).
+2. **Regions.** The hazard mix differs by natural region, modestly (Cramér's V 0.15): wildfires
+   are over-represented in Orinoquía and landslides in the Andes.
+3. **Impacts.** A random flood affects more people than a random landslide 70% of the time.
+   Counts are skewed and Levene's test rejects equal variances, so rank tests (Kruskal-Wallis,
+   Holm-adjusted pairs) are used instead of ANOVA.
+4. **El Niño / La Niña.** After removing each calendar month's usual level, monthly floods and
+   landslides fall as the Oceanic Niño Index rises (Spearman -0.72) and wildfires rise with it
+   (+0.44). A circular-shift permutation test, which respects that neighbouring months are
+   alike, gives p = 0.016 for both, its smallest possible value. Seven years hold only one
+   La Niña and one El Niño, so this is consistent with ENSO driving part of the variation, not
+   a measure of how much.
+
+![El Niño / La Niña and monthly emergencies in Colombia](reports/analytics/figures/enso.png)
 
 ## Usage
 
@@ -124,6 +148,7 @@ pip install -e ".[dev]"
 disasterai sources            # every raw file, with its licence and URL
 disasterai download           # about 40 MB into data/raw
 disasterai build              # data/processed/events.csv and quality.json
+disasterai analyze            # reports/analytics: results.json, figures, README.md
 ```
 
 ## Licence
