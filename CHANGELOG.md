@@ -2,6 +2,24 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-12
+
+Module 1 (Principles of Data Analytics): four statistical questions about Colombia's emergencies.
+
+### Added
+
+- `analytics.stats`: chi-square independence with Cramér's V and adjusted residuals, monthly
+  seasonality test scaled by month length, Kruskal-Wallis with Holm-adjusted pairwise
+  Mann-Whitney tests next to an ANOVA on log1p and Levene's test, and a circular-shift
+  permutation test for autocorrelated monthly series.
+- `enso`: reader for NOAA's Oceanic Niño Index and NOAA's five-season El Niño / La Niña rule;
+  the ONI file is now part of `disasterai download`.
+- Natural regions of Colombia at department level.
+- `analytics.questions`: seasonality, regional hazard mix, people affected per event, and
+  monthly counts against the ONI after removing each calendar month's usual level.
+- `disasterai analyze`: writes `reports/analytics/` (results.json, four figures, README.md).
+- The report itself, built from the 2026-12-11 downloads.
+
 ## [0.1.0] - 2026-12-11
 
 Module 0: one events table for Colombia and Canada.
