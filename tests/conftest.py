@@ -3,10 +3,12 @@
 import csv
 from datetime import datetime
 
+import numpy as np
 import pytest
 from openpyxl import Workbook
 
 from disasterai import colombia
+from disasterai.events import Event
 
 DIVIPOLA_CSV = """\
 "cod_dpto","dpto","cod_mpio","nom_mpio","tipo_municipio","longitud","latitud"
@@ -149,3 +151,35 @@ def raw_dir(tmp_path, divipola_path):
     )
     workbook.save(raw / "cdd-extract-en.xlsx")
     return raw
+
+
+@pytest.fixture
+def synthetic_events():
+    """Seven years of random Colombian events: enough months for every analytics test."""
+    rng = np.random.default_rng(5)
+    hazards = ["flood", "mass_movement", "storm", "wildfire", "structural_fire"]
+    departments = ["05", "08", "19", "50", "18", "88"]
+    return [
+        Event(
+            event_id=f"{year}-{month}-{i}",
+            country="CO",
+            source="test",
+            dataset="test",
+            start_date=f"{year}-{month:02d}-01",
+            end_date=None,
+            raw_type="x",
+            hazard=hazards[rng.integers(5)],
+            hazard_group="natural",
+            admin1_code=departments[rng.integers(6)],
+            people_affected=int(rng.poisson(10)),
+        )
+        for year in range(2019, 2026)
+        for month in range(1, 13)
+        for i in range(10)
+    ]
+
+
+@pytest.fixture
+def synthetic_oni():
+    months = [(y, m) for y in range(2019, 2026) for m in range(1, 13)]
+    return {month: float(np.sin(i / 7)) for i, month in enumerate(months)}

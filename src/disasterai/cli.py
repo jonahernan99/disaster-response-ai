@@ -42,6 +42,23 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_analyze(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from disasterai.analytics.report import write_report
+    from disasterai.enso import read_oni
+    from disasterai.events import read_events
+
+    downloaded = date.fromtimestamp(args.oni.stat().st_mtime).isoformat()
+    note = (
+        f"file downloaded {downloaded}; NOAA revises past values when it updates its base "
+        "period, so older tables can differ slightly"
+    )
+    results = write_report(read_events(args.events), read_oni(args.oni), args.out, note)
+    print(f"analysed {results['events']} Colombian events; report in {args.out / 'README.md'}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="disasterai",
@@ -62,6 +79,18 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--raw", type=Path, default=DEFAULT_RAW, help="raw data folder")
     build.add_argument("--out", type=Path, default=DEFAULT_PROCESSED, help="output folder")
     build.set_defaults(func=cmd_build)
+
+    analyze = commands.add_parser("analyze", help="write the analytics report (module 1)")
+    analyze.add_argument(
+        "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+    )
+    analyze.add_argument(
+        "--oni", type=Path, default=DEFAULT_RAW / "oni.ascii.txt", help="NOAA ONI file"
+    )
+    analyze.add_argument(
+        "--out", type=Path, default=Path("reports/analytics"), help="report folder"
+    )
+    analyze.set_defaults(func=cmd_analyze)
     return parser
 
 
