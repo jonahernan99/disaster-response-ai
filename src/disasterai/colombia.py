@@ -69,6 +69,20 @@ DEPARTMENTS = {
 }
 DEPARTMENT_ALIASES = {"SAN ANDRES": "88", "BOGOTA": "11", "BOGOTA D C": "11"}
 
+# Natural regions at department level. This is an approximation: several departments span two
+# regions (Cauca, Nariño and Valle del Cauca are both Andean and Pacific; Meta and Caquetá
+# reach the Andes), and each is placed in the region where most of its territory lies.
+REGION_ORDER = ("Andean", "Caribbean", "Pacific", "Orinoquía", "Amazon", "Insular")
+_REGION_MEMBERS = {
+    "Andean": ("05", "11", "15", "17", "25", "41", "54", "63", "66", "68", "73"),
+    "Caribbean": ("08", "13", "20", "23", "44", "47", "70"),
+    "Pacific": ("19", "27", "52", "76"),
+    "Orinoquía": ("50", "81", "85", "99"),
+    "Amazon": ("18", "86", "91", "94", "95", "97"),
+    "Insular": ("88",),
+}
+NATURAL_REGIONS = {code: region for region, codes in _REGION_MEMBERS.items() for code in codes}
+
 
 @dataclass(frozen=True)
 class UngrdDataset:
