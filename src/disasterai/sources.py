@@ -7,7 +7,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from disasterai import __version__, canada, colombia
+from disasterai import __version__, canada, colombia, enso
 
 USER_AGENT = f"disaster-response-ai/{__version__}"
 
@@ -44,6 +44,14 @@ def raw_sources() -> list[Source]:
             url=canada.CDD_URL,
             licence="Open Government Licence - Canada",
             description="Canadian Disaster Database, English extract (Public Safety Canada)",
+        )
+    )
+    sources.append(
+        Source(
+            filename="oni.ascii.txt",
+            url=enso.ONI_URL,
+            licence="Public domain (NOAA, U.S. Government work)",
+            description="Oceanic Niño Index, monthly El Niño / La Niña indicator (NOAA CPC)",
         )
     )
     return sources
