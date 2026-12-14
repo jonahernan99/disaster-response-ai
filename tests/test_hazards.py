@@ -57,3 +57,12 @@ def test_rejects_unknown_hazard_and_duplicates():
     row = {"source": "s", "label": "Inundación", "hazard": "flood", "group": "natural"}
     with pytest.raises(ValueError, match="duplicate"):
         HazardTable([row, {**row, "label": "INUNDACION"}])
+
+
+def test_rejects_a_hazard_in_two_groups():
+    rows = [
+        {"source": "s", "label": "a", "hazard": "other", "group": "other"},
+        {"source": "s", "label": "b", "hazard": "other", "group": "natural"},
+    ]
+    with pytest.raises(ValueError, match="two groups"):
+        HazardTable(rows)

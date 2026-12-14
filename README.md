@@ -83,7 +83,7 @@ modules.
 ### Hazards
 
 Each source names events its own way. [`data/hazards.csv`](src/disasterai/data/hazards.csv) maps
-every raw label to one of 17 shared hazards (flood, wildfire, storm, mass movement, ...) in four
+every raw label to one of 19 shared hazards (flood, wildfire, storm, mass movement, ...) in four
 groups (natural, technological, conflict, other). Labels the table does not know become `other`
 and are counted in the quality report; nothing is guessed.
 

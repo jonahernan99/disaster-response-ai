@@ -28,6 +28,8 @@ HAZARDS = (
     "tsunami",
     "erosion",
     "epidemic",
+    "infestation",
+    "space_weather",
     "water_shortage",
     "structural_fire",
     "transport_accident",
@@ -63,11 +65,17 @@ class HazardTable:
 
     def __init__(self, rows: list[dict[str, str]]):
         self._table: dict[str, dict[str, Hazard]] = {}
+        groups: dict[str, str] = {}  # each hazard belongs to one group (the database relies on it)
         for row in rows:
             if row["hazard"] not in HAZARDS:
                 raise ValueError(f"unknown hazard {row['hazard']!r} for {row['label']!r}")
             if row["group"] not in GROUPS:
                 raise ValueError(f"unknown group {row['group']!r} for {row['label']!r}")
+            if groups.setdefault(row["hazard"], row["group"]) != row["group"]:
+                raise ValueError(
+                    f"hazard {row['hazard']!r} is in two groups: "
+                    f"{groups[row['hazard']]!r} and {row['group']!r} ({row['label']!r})"
+                )
             labels = self._table.setdefault(row["source"], {})
             key = normalize_label(row["label"])
             if key in labels:

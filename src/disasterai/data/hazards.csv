@@ -74,8 +74,8 @@ cdd,TS,tsunami,natural,Tsunami
 cdd,VO,volcanic,natural,Volcano
 cdd,EP,epidemic,natural,Epidemic
 cdd,PA,epidemic,natural,Pandemic
-cdd,IN,other,natural,Infestation
-cdd,GS,other,natural,Geomagnetic Storm
+cdd,IN,infestation,natural,Infestation
+cdd,GS,space_weather,natural,Geomagnetic Storm
 cdd,FE,structural_fire,technological,Fire - Residential
 cdd,FI,structural_fire,technological,Fire - Non-Residential
 cdd,FV,transport_accident,technological,Fire - Vehicle
@@ -95,7 +95,7 @@ cdd,IE,technological_accident,technological,Infrastructure failure - Energy
 cdd,IM,technological_accident,technological,Infrastructure failure - Manufacturing / Industry
 cdd,IT,technological_accident,technological,Infrastructure failure - Transportation
 cdd,IW,technological_accident,technological,Infrastructure failure - Water
-cdd,SD,other,technological,Space Debris
+cdd,SD,technological_accident,technological,Space Debris
 cdd,AI,conflict,conflict,Arson - Non-Residential
 cdd,AR,conflict,conflict,Arson - Residential
 cdd,CD,conflict,conflict,Disturbance / Demonstrations
