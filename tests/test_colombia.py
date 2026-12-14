@@ -127,9 +127,13 @@ def test_locate_department_only_and_not_located(gazetteer):
         None,
         "department",
     )
+    # A municipality code missing from DIVIPOLA (Belen de Bajira) is not kept.
+    bajira = co.locate(gazetteer, "27086", "CHOCO", "BELEN DE BAJIRA", True, quality)
+    assert (bajira.department, bajira.municipality, bajira.method) == ("27", None, "department")
     missing = co.locate(gazetteer, "", "PERU", "LIMA", True, quality)
     assert missing.method == "none"
-    assert quality["department_only"] == 1
+    assert quality["department_only"] == 2
+    assert quality["code_not_in_divipola"] == 1
     assert quality["not_located"] == 1
 
 

@@ -296,7 +296,8 @@ def locate(
     department = department_code or named_department
     if department is not None and department in DEPARTMENTS:
         quality["department_only"] += 1
-        return Location(department, municipality_code, "department")
+        # A code that is not a DIVIPOLA municipality (Belén de Bajirá, "000") is not kept.
+        return Location(department, None, "department")
     quality["not_located"] += 1
     return Location(None, None, "none")
 
