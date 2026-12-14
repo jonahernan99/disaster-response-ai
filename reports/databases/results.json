@@ -1,0 +1,173 @@
+{
+  "write_ms": {
+    "without": 163.5,
+    "with": 3049.3
+  },
+  "server_version": "18.7",
+  "events": 49888,
+  "table_bytes": 22380544,
+  "repeat": 15,
+  "indexes": {
+    "event_hazard_start_idx": {
+      "build_ms": 69.3,
+      "bytes": 745472
+    },
+    "event_geom_idx": {
+      "build_ms": 212.9,
+      "bytes": 3923968
+    },
+    "event_admin2_start_idx": {
+      "build_ms": 112.0,
+      "bytes": 1605632
+    },
+    "event_description_es_idx": {
+      "build_ms": 1633.5,
+      "bytes": 5103616
+    }
+  },
+  "queries": [
+    {
+      "name": "hazard_period",
+      "question": "Floods in Colombia in April-June 2022 (La Ni\u00f1a peak): events and people affected",
+      "sql": "select count(*), sum(people_affected) from event where hazard = 'flood' and start_date between '2022-04-01' and '2022-06-30'",
+      "without": {
+        "median_ms": 4.98,
+        "q1_ms": 4.744,
+        "q3_ms": 5.621,
+        "scans": [
+          "Seq Scan"
+        ],
+        "shared_hit": 2663,
+        "shared_read": 0,
+        "rows": 1.0
+      },
+      "with": {
+        "median_ms": 0.34,
+        "q1_ms": 0.333,
+        "q3_ms": 0.358,
+        "scans": [
+          "Bitmap Heap Scan",
+          "Bitmap Index Scan (event_hazard_start_idx)"
+        ],
+        "shared_hit": 83,
+        "shared_read": 0,
+        "rows": 1.0
+      },
+      "speedup": 14.6
+    },
+    {
+      "name": "near_town",
+      "question": "Events within 30 km of Mocoa, Putumayo, by hazard",
+      "sql": "select hazard, count(*) from event where st_dwithin(geom, st_setsrid(st_makepoint(-76.654238, 1.151172), 4326)::geography, 30000) group by hazard",
+      "without": {
+        "median_ms": 99.408,
+        "q1_ms": 98.198,
+        "q3_ms": 101.827,
+        "scans": [
+          "Seq Scan"
+        ],
+        "shared_hit": 3376,
+        "shared_read": 0,
+        "rows": 6.0
+      },
+      "with": {
+        "median_ms": 0.355,
+        "q1_ms": 0.344,
+        "q3_ms": 0.364,
+        "scans": [
+          "Bitmap Heap Scan",
+          "Bitmap Index Scan (event_geom_idx)"
+        ],
+        "shared_hit": 102,
+        "shared_read": 0,
+        "rows": 6.0
+      },
+      "speedup": 280.0
+    },
+    {
+      "name": "municipality_history",
+      "question": "The 20 most recent events in Medell\u00edn",
+      "sql": "select event_id, start_date, hazard from event where country_code = 'CO' and admin2_code = '05001' order by start_date desc limit 20",
+      "without": {
+        "median_ms": 7.061,
+        "q1_ms": 6.92,
+        "q3_ms": 8.036,
+        "scans": [
+          "Seq Scan"
+        ],
+        "shared_hit": 2663,
+        "shared_read": 0,
+        "rows": 20.0
+      },
+      "with": {
+        "median_ms": 0.031,
+        "q1_ms": 0.03,
+        "q3_ms": 0.033,
+        "scans": [
+          "Index Scan (event_admin2_start_idx)"
+        ],
+        "shared_hit": 23,
+        "shared_read": 0,
+        "rows": 20.0
+      },
+      "speedup": 227.8
+    },
+    {
+      "name": "text_search",
+      "question": "Spanish situation notes that mention an 'avenida torrencial' (debris flow)",
+      "sql": "select event_id, start_date from event where country_code = 'CO' and to_tsvector('spanish', coalesce(description, '')) @@ phraseto_tsquery('spanish', 'avenida torrencial')",
+      "without": {
+        "median_ms": 1188.287,
+        "q1_ms": 1137.8,
+        "q3_ms": 1225.874,
+        "scans": [
+          "Seq Scan"
+        ],
+        "shared_hit": 3151,
+        "shared_read": 0,
+        "rows": 171.0
+      },
+      "with": {
+        "median_ms": 32.187,
+        "q1_ms": 32.081,
+        "q3_ms": 33.544,
+        "scans": [
+          "Bitmap Heap Scan",
+          "Bitmap Index Scan (event_description_es_idx)"
+        ],
+        "shared_hit": 179,
+        "shared_read": 0,
+        "rows": 171.0
+      },
+      "speedup": 36.9
+    },
+    {
+      "name": "monthly_counts",
+      "question": "Events per month and hazard, whole table (control: must read every row)",
+      "sql": "select date_trunc('month', start_date) as month, hazard, count(*) from event group by 1, 2",
+      "without": {
+        "median_ms": 26.447,
+        "q1_ms": 25.735,
+        "q3_ms": 26.85,
+        "scans": [
+          "Seq Scan"
+        ],
+        "shared_hit": 2663,
+        "shared_read": 0,
+        "rows": 1972.0
+      },
+      "with": {
+        "median_ms": 23.303,
+        "q1_ms": 22.829,
+        "q3_ms": 24.035,
+        "scans": [
+          "Index Only Scan (event_hazard_start_idx)"
+        ],
+        "shared_hit": 91,
+        "shared_read": 0,
+        "rows": 1972.0
+      },
+      "speedup": 1.1
+    }
+  ]
+}
