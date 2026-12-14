@@ -73,6 +73,7 @@ def _dsn(args: argparse.Namespace) -> str:
 def cmd_db_load(args: argparse.Namespace) -> int:
     from disasterai import colombia
     from disasterai.db import connect, create_schema
+    from disasterai.db.bench import create_indexes
     from disasterai.db.load import LoadError, load_events
     from disasterai.events import read_events
 
@@ -85,11 +86,29 @@ def cmd_db_load(args: argparse.Namespace) -> int:
         except LoadError as error:
             print(error, file=sys.stderr)
             return 1
+        create_indexes(conn)
     print(
         f"{report.staged} events: {report.inserted} inserted, {report.updated} updated, "
         f"{report.unchanged} unchanged, {report.deleted} deleted"
     )
     print("reference rows: " + ", ".join(f"{k} {v}" for k, v in report.reference.items()))
+    return 0
+
+
+def cmd_db_bench(args: argparse.Namespace) -> int:
+    from disasterai.db import connect
+    from disasterai.db.bench import run
+    from disasterai.db.report import write_report
+
+    with connect(_dsn(args)) as conn:
+        results = run(conn, repeat=args.repeat)
+    path = write_report(results, args.out)
+    for query in results["queries"]:
+        print(
+            f"{query['name']}: {query['without']['median_ms']:.2f} ms -> "
+            f"{query['with']['median_ms']:.2f} ms (x{query['speedup']:g})"
+        )
+    print(f"report: {path}")
     return 0
 
 
@@ -139,6 +158,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--raw", type=Path, default=DEFAULT_RAW, help="raw data folder (for DIVIPOLA)"
     )
     db_load.set_defaults(func=cmd_db_load)
+
+    db_bench = db_commands.add_parser(
+        "bench", help="time five queries without and with the secondary indexes"
+    )
+    _add_dsn(db_bench)
+    db_bench.add_argument("--repeat", type=int, default=15, help="timed runs per query")
+    db_bench.add_argument(
+        "--out", type=Path, default=Path("reports/databases"), help="report folder"
+    )
+    db_bench.set_defaults(func=cmd_db_bench)
     return parser
 
 

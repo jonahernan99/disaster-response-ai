@@ -35,3 +35,20 @@ def test_cli_needs_a_connection_string(monkeypatch):
     monkeypatch.delenv("DISASTERAI_DSN", raising=False)
     with pytest.raises(SystemExit, match="DISASTERAI_DSN"):
         main(["db", "load"])
+
+
+def test_cli_bench_writes_the_report(pg, db_events, divipola_path, tmp_path, capsys, monkeypatch):
+    import os
+
+    from conftest import TEST_DSN_ENVIRONMENT
+
+    from disasterai.db.load import load_events
+
+    load_events(pg, db_events, divipola_path)
+    schema = pg.execute("select current_schema()").fetchone()[0]
+    monkeypatch.setenv("PGOPTIONS", f"-c search_path={schema},public")
+    out = tmp_path / "databases"
+    dsn = os.environ[TEST_DSN_ENVIRONMENT]
+    assert main(["db", "bench", "--dsn", dsn, "--repeat", "2", "--out", str(out)]) == 0
+    assert "near_town:" in capsys.readouterr().out
+    assert (out / "README.md").exists() and (out / "figures" / "indexes.png").exists()
