@@ -32,7 +32,7 @@ def raw_sources() -> list[Source]:
     ]
     sources.append(
         Source(
-            filename=f"divipola-{colombia.DIVIPOLA_DATASET}.csv",
+            filename=colombia.DIVIPOLA_FILE,
             url=colombia.dataset_url(colombia.DIVIPOLA_DATASET, limit=5000),
             licence="CC BY-SA 4.0",
             description="DIVIPOLA municipality codes and coordinates, Colombia (DANE)",

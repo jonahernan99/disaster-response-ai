@@ -12,7 +12,7 @@ from disasterai.hazards import HazardTable
 
 
 def colombian_events(raw_dir: Path, hazards: HazardTable, quality: Counter) -> list[Event]:
-    divipola = raw_dir / f"divipola-{colombia.DIVIPOLA_DATASET}.csv"
+    divipola = raw_dir / colombia.DIVIPOLA_FILE
     gazetteer = colombia.Gazetteer(colombia.read_divipola(divipola))
     rows = {
         dataset.id: colombia.read_rows(raw_dir / f"ungrd-{dataset.id}.csv")

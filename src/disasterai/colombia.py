@@ -30,6 +30,7 @@ from disasterai.hazards import REPLACEMENT_CHARACTER, HazardTable, normalize_lab
 
 SOCRATA = "https://www.datos.gov.co/resource/{dataset}.csv?$limit={limit}&$order=:id"
 DIVIPOLA_DATASET = "gdxc-w37w"
+DIVIPOLA_FILE = f"divipola-{DIVIPOLA_DATASET}.csv"
 
 # DANE department codes. Names as published by DANE, accents restored.
 DEPARTMENTS = {

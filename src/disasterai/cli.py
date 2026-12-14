@@ -59,6 +59,40 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dsn(args: argparse.Namespace) -> str:
+    import os
+
+    from disasterai.db import DSN_ENVIRONMENT
+
+    dsn = args.dsn or os.environ.get(DSN_ENVIRONMENT)
+    if not dsn:
+        raise SystemExit(f"give --dsn or set {DSN_ENVIRONMENT}")
+    return dsn
+
+
+def cmd_db_load(args: argparse.Namespace) -> int:
+    from disasterai import colombia
+    from disasterai.db import connect, create_schema
+    from disasterai.db.load import LoadError, load_events
+    from disasterai.events import read_events
+
+    dsn = _dsn(args)
+    events = read_events(args.events)
+    with connect(dsn) as conn:
+        create_schema(conn)
+        try:
+            report = load_events(conn, events, args.raw / colombia.DIVIPOLA_FILE)
+        except LoadError as error:
+            print(error, file=sys.stderr)
+            return 1
+    print(
+        f"{report.staged} events: {report.inserted} inserted, {report.updated} updated, "
+        f"{report.unchanged} unchanged, {report.deleted} deleted"
+    )
+    print("reference rows: " + ", ".join(f"{k} {v}" for k, v in report.reference.items()))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="disasterai",
@@ -91,7 +125,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/analytics"), help="report folder"
     )
     analyze.set_defaults(func=cmd_analyze)
+
+    db = commands.add_parser("db", help="PostgreSQL + PostGIS store (module 2)")
+    db_commands = db.add_subparsers(dest="db_command", metavar="db_command", required=True)
+    db_load = db_commands.add_parser(
+        "load", help="create the tables and load the events (one transaction, idempotent)"
+    )
+    _add_dsn(db_load)
+    db_load.add_argument(
+        "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+    )
+    db_load.add_argument(
+        "--raw", type=Path, default=DEFAULT_RAW, help="raw data folder (for DIVIPOLA)"
+    )
+    db_load.set_defaults(func=cmd_db_load)
     return parser
+
+
+def _add_dsn(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--dsn",
+        help="PostgreSQL connection string (default: the DISASTERAI_DSN environment variable)",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
