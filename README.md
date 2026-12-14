@@ -15,7 +15,8 @@ It will grow into four connected parts:
 Everything runs on free, public data and a single laptop GPU (plus free Kaggle notebooks for
 long training runs). No paid APIs.
 
-> **Status:** early. Module 0 (shared data) and module 1 (analytics) are done. Results are
+> **Status:** early. Module 0 (shared data) and module 1 (analytics) are done; module 2
+> (databases) has its store and index study, with live-alert ingestion next. Results are
 > added only after they are measured and checked.
 
 ## One project, one module per course
@@ -29,7 +30,7 @@ solutions or group work.
 |---|---|---|---|
 | (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
-| Advanced Databases | 1 | PostgreSQL + PostGIS store: indexes, query plans, transactions, streaming ingestion of live alerts | Planned |
+| Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); next: concurrent streaming ingestion of live alerts | In progress |
 | Machine Learning | 1 | Impact prediction, risk profiles of municipalities (clustering, PCA), a small reinforcement-learning relief-allocation simulator | Planned |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
@@ -117,8 +118,8 @@ Found while building the table; every fix is counted in `data/processed/quality.
 - **Swapped coordinates and an impossible end date.** 8 Canadian points are written as
   `latitude longitude` instead of WKT's `longitude latitude` (Sept-Îles, Quebec, came out at
   latitude -66); they are swapped back only when the swapped point lands in Canada. One 1941
-  epidemic ends in 1914; the end date is dropped. Both were caught by the database constraints
-  of module 2.
+  epidemic ends in 1914; the end date is dropped. Both turned up while designing the database
+  constraints of module 2.
 - **Yearly counts swing a lot.** Colombia logged 3,945 events in 2021 and 13,665 in 2022.
   The analytics module links part of this to La Niña (below), but reporting changes cannot be
   ruled out.
@@ -146,6 +147,42 @@ every p-value:
 
 ![El Niño / La Niña and monthly emergencies in Colombia](reports/analytics/figures/enso.png)
 
+## Module 2: databases
+
+`disasterai db load` puts the events table into **PostgreSQL 18 + PostGIS**
+([schema](src/disasterai/db/schema.sql)):
+
+- **Normalized design.** Countries, datasets, hazards, departments/provinces and the 1,122
+  DIVIPOLA municipalities are reference tables; an event stores only codes and a geography
+  point. Every rule is a named constraint (dates in order, counts not negative, a cost has a
+  currency, a mapped event has a point, a municipality belongs to the event's department).
+- **One transaction, reported in full, idempotent.** Events are bulk-copied into a staging
+  table and every rule is checked there first, so a bad build lists all its bad rows (rule,
+  count, examples) and writes nothing. Valid rows are upserted: a second load of the same
+  file reports 49,888 unchanged and writes nothing.
+- **The constraints found real errors.** Checking the data against them turned up a 1941
+  epidemic that ended in 1914 and 8 Canadian points with latitude and longitude swapped (no
+  constraint catches those: latitude -66 is valid, just not in Quebec). The first load then
+  rejected 9 Colombian rows whose municipality codes do not exist and a hazard filed under
+  three groups. All were fixed in module 0 (above), not patched in the database.
+
+`disasterai db bench` times five questions with `EXPLAIN (ANALYZE, BUFFERS)` without and with
+four secondary indexes ([report](reports/databases/README.md)):
+
+| Question | No index | With index | Index |
+|---|---:|---:|---|
+| Events within 30 km of Mocoa | 99 ms | 0.35 ms | GiST on the geography points |
+| The 20 most recent events in Medellín | 7.1 ms | 0.03 ms | B-tree on the municipality foreign key, newest first |
+| Spanish notes mentioning "avenida torrencial" | 1,188 ms | 32 ms | GIN full-text index, partial (Colombia) |
+| Floods in April-June 2022 | 5.0 ms | 0.34 ms | B-tree (hazard, start date) |
+| Events per month and hazard (every row) | 26 ms | 23 ms | none can help |
+
+The price: the indexes take 10.9 MB next to 21.3 MB of table data, and inserting every event
+goes from 164 ms to 3,049 ms. A test checks that each query can actually use its index;
+an expression that differs from the index's would silently fall back to a full scan.
+
+![Median execution time without and with indexes](reports/databases/figures/indexes.png)
+
 ## Usage
 
 ```bash
@@ -154,7 +191,15 @@ disasterai sources            # every raw file, with its licence and URL
 disasterai download           # about 40 MB into data/raw
 disasterai build              # data/processed/events.csv and quality.json
 disasterai analyze            # reports/analytics: results.json, figures, README.md
+
+# module 2: needs PostgreSQL with PostGIS (CI uses the postgis/postgis:18-3.7 image)
+export DISASTERAI_DSN=postgresql://postgres@localhost:5432/disaster
+disasterai db load            # tables, constraints and indexes; safe to run again
+disasterai db bench           # reports/databases: results.json, figure, README.md
 ```
+
+The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
+its own throw-away schema) and are skipped otherwise.
 
 ## Licence
 
