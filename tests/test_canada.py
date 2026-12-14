@@ -120,3 +120,42 @@ def test_cdd_events(sheet):
 )
 def test_parse_geometry(wkt, expected):
     assert ca.parse_geometry(wkt) == expected
+
+
+@pytest.mark.parametrize(
+    ("point", "expected"),
+    [
+        ((-66.28, 50.16), (50.16, -66.28, True)),  # Sept-Iles written as "lat lon"
+        ((45.3, -75.5), (45.3, -75.5, False)),  # Ottawa, correct
+        ((41.73, -49.95), (41.73, -49.95, False)),  # offshore, Newfoundland Ridge
+        ((3.3, 95.9), (3.3, 95.9, False)),  # outside Canada either way: left alone
+    ],
+)
+def test_fix_swapped(point, expected):
+    assert ca.fix_swapped(*point) == expected
+
+
+def test_cdd_events_repairs_swapped_points_and_end_dates(tmp_path):
+    workbook = Workbook()
+    ws = workbook.active
+    ws.append(HEADER)
+    ws.append(
+        [1601, "FL", "Flood", datetime(1900, 11, 21), datetime(1900, 11, 22), 0, 0, 0]
+        + ["Sept-Iles, QC", None, "NULL", "POINT (50.16 -66.28)", "QC"]
+    )
+    ws.append(
+        [1384, "EP", "Epidemic", datetime(1941, 6, 1), datetime(1914, 11, 15), 0, 0, 0]
+        + ["Manitoba", None, "NULL", "POINT (-104.6 50.4)", "MB SK AB"]
+    )
+    path = tmp_path / "cdd.xlsx"
+    workbook.save(path)
+
+    quality = Counter()
+    flood, epidemic = ca.cdd_events(ca.read_sheet(path), HazardTable.load(), quality)
+
+    assert (flood.latitude, flood.longitude) == (50.16, -66.28)
+    assert flood.end_date == "1900-11-22"
+    assert (epidemic.start_date, epidemic.end_date) == ("1941-06-01", None)
+    assert (epidemic.latitude, epidemic.longitude) == (50.4, -104.6)
+    assert quality["swapped_coordinates"] == 1
+    assert quality["end_before_start"] == 1

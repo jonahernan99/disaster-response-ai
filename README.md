@@ -114,6 +114,11 @@ Found while building the table; every fix is counted in `data/processed/quality.
 - **Canada stops in 2022.** The open-data extract was updated in February 2026, but its latest
   event is from December 2022. 149 events span several provinces and 19 happened outside
   Canada; those keep no province or no coordinates.
+- **Swapped coordinates and an impossible end date.** 8 Canadian points are written as
+  `latitude longitude` instead of WKT's `longitude latitude` (Sept-Îles, Quebec, came out at
+  latitude -66); they are swapped back only when the swapped point lands in Canada. One 1941
+  epidemic ends in 1914; the end date is dropped. Both were caught by the database constraints
+  of module 2.
 - **Yearly counts swing a lot.** Colombia logged 3,945 events in 2021 and 13,665 in 2022.
   The analytics module links part of this to La Niña (below), but reporting changes cannot be
   ruled out.

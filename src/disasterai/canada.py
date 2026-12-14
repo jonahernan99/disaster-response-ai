@@ -44,6 +44,11 @@ PROVINCES = {
 }
 OUTSIDE_CANADA = "IN"
 
+# A generous box around Canada and its coastal waters (offshore events such as ship losses
+# off Newfoundland sit east of -52), used only to spot coordinates written in the wrong order.
+CANADA_LATITUDES = (40.0, 85.0)
+CANADA_LONGITUDES = (-145.0, -45.0)
+
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -121,6 +126,25 @@ def parse_geometry(text: object) -> tuple[float, float, str] | None:
     return sum(latitudes) / len(latitudes), sum(longitudes) / len(longitudes), "polygon_mean"
 
 
+def in_canada_box(latitude: float, longitude: float) -> bool:
+    return (
+        CANADA_LATITUDES[0] <= latitude <= CANADA_LATITUDES[1]
+        and CANADA_LONGITUDES[0] <= longitude <= CANADA_LONGITUDES[1]
+    )
+
+
+def fix_swapped(latitude: float, longitude: float) -> tuple[float, float, bool]:
+    """Swap a point written as ``latitude longitude`` instead of WKT's ``longitude latitude``.
+
+    A few CDD points read as, for example, latitude -66.3 and longitude 50.2 for Sept-Îles,
+    Quebec. A point is swapped only when it falls outside Canada's box and the swapped
+    point falls inside, so correct offshore points are never touched.
+    """
+    if not in_canada_box(latitude, longitude) and in_canada_box(longitude, latitude):
+        return longitude, latitude, True
+    return latitude, longitude, False
+
+
 def cdd_events(
     rows: list[dict[str, object]], hazards: HazardTable, quality: Counter
 ) -> Iterator[Event]:
@@ -142,6 +166,9 @@ def cdd_events(
 
         geometry = parse_geometry(row.get("GEOG_OBJ"))
         latitude, longitude, method = geometry if geometry else (None, None, "none")
+        if latitude is not None and longitude is not None and OUTSIDE_CANADA not in provinces:
+            latitude, longitude, swapped = fix_swapped(latitude, longitude)
+            quality["swapped_coordinates"] += swapped
         if OUTSIDE_CANADA in provinces:
             # Keep these events (they affected Canadians) but off the map of Canada.
             latitude, longitude, method = None, None, "outside_canada"
@@ -152,6 +179,12 @@ def cdd_events(
         if start is None:
             quality["missing_start_date"] += 1
             continue
+        end = _date(row.get("EVENT_END_DATE"))
+        if end is not None and end < start:
+            # One record ends in 1914 but starts in 1941; its comment confirms 1941. The start
+            # date is kept and the impossible end date dropped.
+            quality["end_before_start"] += 1
+            end = None
         description = _value(row.get("EVENT_TYPE_DESCRIPTION"))
         yield Event(
             event_id=f"CA-cdd-{_integer(row['EVENT_ID'], 'EVENT_ID', quality)}",
@@ -159,7 +192,7 @@ def cdd_events(
             source="cdd",
             dataset=CDD_DATASET,
             start_date=start,
-            end_date=_date(row.get("EVENT_END_DATE")),
+            end_date=end,
             raw_type=f"{code} {description}" if description else code,
             hazard=hazard_name,
             hazard_group=group,
