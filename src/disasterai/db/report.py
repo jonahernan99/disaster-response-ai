@@ -20,12 +20,19 @@ def _ms(value: float) -> str:
     return f"{value:,.2f}" if value < 10 else f"{value:,.0f}"
 
 
+def ratio(value: float) -> str:
+    """``×15`` from 10 up, ``×1.1`` below: more digits than that is noise between runs."""
+    return f"×{value:,.0f}" if value >= 10 else f"×{value:.1f}"
+
+
 def _size(n: int) -> str:
     return f"{n / 1024 / 1024:.1f} MB"
 
 
 def figure(results: dict, path: Path) -> Path:
     """Dot plot: median execution time without and with the indexes, log scale."""
+    from matplotlib.ticker import FuncFormatter, NullFormatter
+
     from disasterai.analytics.figures import BLUE, ORANGE, TEXT, TEXT_2, _save, _style, plt
 
     queries = results["queries"]
@@ -39,7 +46,7 @@ def figure(results: dict, path: Path) -> Path:
         ax.scatter([without], [row], s=64, color=ORANGE, edgecolor="white", linewidth=2, zorder=2)
         ax.scatter([with_], [row], s=64, color=BLUE, edgecolor="white", linewidth=2, zorder=3)
         ax.annotate(
-            f"×{query['speedup']:g}",
+            ratio(query["speedup"]),
             (max(without, with_), row),
             xytext=(10, 0),
             textcoords="offset points",
@@ -48,6 +55,8 @@ def figure(results: dict, path: Path) -> Path:
             color=TEXT,
         )
     ax.set_xscale("log")
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:,g}"))
+    ax.xaxis.set_minor_formatter(NullFormatter())
     ax.set_yticks(range(len(queries)))
     ax.set_yticklabels([TITLES.get(q["name"], q["name"]) for q in reversed(queries)], color=TEXT)
     ax.set_xlabel("median execution time, ms (log scale)", fontsize=9, color=TEXT_2)
@@ -58,7 +67,7 @@ def figure(results: dict, path: Path) -> Path:
     ax.scatter([], [], s=64, color=BLUE, label="with indexes")
     ax.legend(
         loc="upper center",
-        bbox_to_anchor=(0.5, -0.22),
+        bbox_to_anchor=(0.5, -0.16),
         ncol=2,
         frameon=False,
         fontsize=9,
@@ -93,10 +102,15 @@ def markdown(results: dict) -> str:
     ]
     for query in results["queries"]:
         without, with_ = query["without"], query["with"]
-        lines.append(
-            f"| {query['question']} | {', '.join(without['scans'])} | {_ms(without['median_ms'])} "
-            f"| {', '.join(with_['scans'])} | {_ms(with_['median_ms'])} | ×{query['speedup']:g} |"
-        )
+        cells = [
+            query["question"],
+            ", ".join(without["scans"]),
+            _ms(without["median_ms"]),
+            ", ".join(with_["scans"]),
+            _ms(with_["median_ms"]),
+            ratio(query["speedup"]),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
     lines += [
         "",
         "Quartiles and buffer counts are in [`results.json`](results.json).",
@@ -119,16 +133,19 @@ def markdown(results: dict) -> str:
         )
     write = results["write_ms"]
     total = sum(index["bytes"] for index in results["indexes"].values())
+    build = {name: index["build_ms"] for name, index in results["indexes"].items()}
+    slowest = max(build, key=build.get)
+    slowest_label = f"`{slowest}`"
     lines += [
         "",
         f"Together they take {_size(total)}, against {_size(results['table_bytes'])} of table "
         f"data. Inserting all {results['events']:,} events into an empty copy of the table "
         f"takes {write['without']:,.0f} ms with only the primary key and "
         f"{write['with']:,.0f} ms with the {len(results['indexes'])} indexes (median of three, "
-        "rolled back): "
-        "every index is maintained on every write. The full-text index is the most expensive "
-        "to keep; it pays off only because searching the notes without it reads and parses "
-        "every one.",
+        "rolled back): every index is maintained on every write. "
+        f"The {slowest_label} index takes the longest to build ({build[slowest]:,.0f} of "
+        f"{sum(build.values()):,.0f} ms), and is worth it only because searching the notes "
+        "without it parses every one of them.",
         "",
         "## Reading the plans",
         "",

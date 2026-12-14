@@ -121,6 +121,14 @@ def test_markdown_reports_every_query_and_index():
         assert query.question in text
     assert "| `event_geom_idx` | GiST (PostGIS) | 100 | 1.0 MB |" in text
     assert "takes 150 ms with only the primary key and 3,000 ms with the 4 indexes" in text
+    assert "| Seq Scan | 100 | Index Scan (event_geom_idx) | 1.00 | ×100 |" in text
+
+
+@pytest.mark.parametrize(("value", "text"), [(227.8, "×228"), (14.6, "×15"), (1.06, "×1.1")])
+def test_ratio(value, text):
+    from disasterai.db.report import ratio
+
+    assert ratio(value) == text
 
 
 def test_write_report(tmp_path):
