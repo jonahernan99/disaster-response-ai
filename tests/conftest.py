@@ -8,6 +8,7 @@ import pytest
 from openpyxl import Workbook
 
 from disasterai import colombia
+from disasterai.canada import CDD_DATASET
 from disasterai.events import Event
 
 DIVIPOLA_CSV = """\
@@ -183,3 +184,93 @@ def synthetic_events():
 def synthetic_oni():
     months = [(y, m) for y in range(2019, 2026) for m in range(1, 13)]
     return {month: float(np.sin(i / 7)) for i, month in enumerate(months)}
+
+
+TEST_DSN_ENVIRONMENT = "DISASTERAI_TEST_DSN"
+
+
+@pytest.fixture
+def pg():
+    """A connection to a throw-away schema of the test database, with the tables created.
+
+    Skipped unless DISASTERAI_TEST_DSN points to a PostgreSQL server with PostGIS (CI runs
+    one as a service container).
+    """
+    import os
+    import uuid
+
+    dsn = os.environ.get(TEST_DSN_ENVIRONMENT)
+    if not dsn:
+        pytest.skip(f"{TEST_DSN_ENVIRONMENT} is not set")
+    psycopg = pytest.importorskip("psycopg")
+    from disasterai.db import create_schema
+
+    schema = f"test_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(dsn) as conn:
+        conn.execute("create extension if not exists postgis")
+        conn.execute(f"create schema {schema}")
+        conn.execute(f"set search_path to {schema}, public")
+        conn.commit()
+        try:
+            create_schema(conn)
+            yield conn
+        finally:
+            conn.rollback()
+            conn.execute(f"drop schema {schema} cascade")
+            conn.commit()
+
+
+@pytest.fixture
+def db_events():
+    """Three events that satisfy every schema rule (municipalities from DIVIPOLA_CSV)."""
+    return [
+        Event(
+            event_id="CO-wwkg-r6te-000001",
+            country="CO",
+            source="ungrd",
+            dataset="wwkg-r6te",
+            start_date="2022-04-10",
+            end_date=None,
+            raw_type="INUNDACION",
+            hazard="flood",
+            hazard_group="natural",
+            admin1_code="05",
+            admin2_code="05001",
+            latitude=6.246631,
+            longitude=-75.581775,
+            location_method="code",
+            people_affected=120,
+        ),
+        Event(
+            event_id="CO-wwkg-r6te-000002",
+            country="CO",
+            source="ungrd",
+            dataset="wwkg-r6te",
+            start_date="2022-02-01",
+            end_date=None,
+            raw_type="INCENDIO DE COBERTURA VEGETAL",
+            hazard="wildfire",
+            hazard_group="natural",
+            admin1_code="52",
+            location_method="department",
+        ),
+        Event(
+            event_id="CA-cdd-1",
+            country="CA",
+            source="cdd",
+            dataset=CDD_DATASET,
+            start_date="2013-06-19",
+            end_date="2013-07-01",
+            raw_type="FL Flood",
+            hazard="flood",
+            hazard_group="natural",
+            admin1_code="AB",
+            latitude=51.05,
+            longitude=-114.07,
+            location_method="point",
+            deaths=5,
+            total_cost=5_000_000.0,
+            cost_currency="CAD",
+            description="Calgary AB, June 2013. Heavy rain.",
+        ),
+    ]
