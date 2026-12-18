@@ -15,9 +15,8 @@ It will grow into four connected parts:
 Everything runs on free, public data and a single laptop GPU (plus free Kaggle notebooks for
 long training runs). No paid APIs.
 
-> **Status:** early. Module 0 (shared data) and module 1 (analytics) are done; module 2
-> (databases) has its store and index study, with live-alert ingestion next. Results are
-> added only after they are measured and checked.
+> **Status:** early. Modules 0 (shared data), 1 (analytics) and 2 (databases, including
+> live alerts) are done. Results are added only after they are measured and checked.
 
 ## One project, one module per course
 
@@ -30,7 +29,7 @@ solutions or group work.
 |---|---|---|---|
 | (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
-| Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); next: concurrent streaming ingestion of live alerts | In progress |
+| Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); live USGS and GDACS alerts ingested by concurrent writers | Done |
 | Machine Learning | 1 | Impact prediction, risk profiles of municipalities (clustering, PCA), a small reinforcement-learning relief-allocation simulator | Planned |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
@@ -183,6 +182,39 @@ an expression that differs from the index's would silently fall back to a full s
 
 ![Median execution time without and with indexes](reports/databases/figures/indexes.png)
 
+### Live alerts: versions, parallel writers, nearest municipality
+
+`disasterai live fetch` reads two public feeds that need no key, the USGS earthquake feed and
+GDACS (the UN / European Commission global disaster alert system), and can run as a poller
+(`--times`, `--every`). Feeds re-send the same alert many times, revised and not always in
+order, so ([`live.sql`](src/disasterai/db/live.sql),
+[`ingest.py`](src/disasterai/live/ingest.py)):
+
+- **The newest version wins.** An alert is one row keyed by source and id; the source's own
+  modification time is its version, and the upsert replaces a row only with a strictly newer
+  one. An old version that arrives late is counted as stale and changes nothing. A trigger
+  keeps every replaced version, and every run is logged with counts that must add up.
+- **Parallel writers do not deadlock.** Rows are written in key order, so two runs that share
+  alerts take their row locks in the same order and one simply waits. Tested with eight
+  writers sending overlapping batches in shuffled orders: with key order, 0 deadlocks in 15
+  runs; with the order made random, the same test deadlocked in 5 of 5 runs.
+- **Isolation levels, shown in tests.** A read-then-write increment loses an update under
+  READ COMMITTED, REPEATABLE READ refuses it with a serialization failure, and an update that
+  computes the new value itself (what the upsert does) needs no retry.
+- **Feeds are checked, not trusted.** USGS events merged under a new id replace their old
+  rows. GDACS answers 100 events per page; asking it for tsunamis (`TS`) silently turns the
+  whole request into earthquakes only, so that code is not requested.
+
+A real run on 2026-12-17: the USGS week of magnitude 4.5+ held 110 earthquakes; GDACS's last
+30 days held 1,308 events (772 wildfires, 470 earthquakes, 45 floods, 13 droughts, 7 storms,
+1 volcano) in 14 pages. A second round a few seconds later stored 1 updated alert and left
+1,307 unchanged.
+
+`disasterai live near` puts the alerts in local context: the nearest Colombian municipality
+(PostGIS's `<->` nearest-neighbour search on a GiST index), the distance to its centre, and
+how many events of the same hazard UNGRD recorded there since 2019. On 2026-12-17 three
+earthquakes of the last 30 days were within 100 km of a municipality, all in Chocó.
+
 ## Usage
 
 ```bash
@@ -196,6 +228,8 @@ disasterai analyze            # reports/analytics: results.json, figures, README
 export DISASTERAI_DSN=postgresql://postgres@localhost:5432/disaster
 disasterai db load            # tables, constraints and indexes; safe to run again
 disasterai db bench           # reports/databases: results.json, figure, README.md
+disasterai live fetch         # USGS + GDACS once; --times 12 --every 300 to poll for an hour
+disasterai live near --km 100 # recent alerts near Colombian municipalities, with their history
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
