@@ -211,6 +211,10 @@ def pg():
         conn.execute(f"create schema {schema}")
         conn.execute(f"set search_path to {schema}, public")
         conn.commit()
+        # Autocommit: a plain statement commits at once and conn.transaction() opens a real
+        # transaction, never a savepoint inside one left open by an earlier SELECT, so other
+        # connections (parallel writers, the CLI) see what the test wrote.
+        conn.autocommit = True
         try:
             create_schema(conn)
             yield conn
