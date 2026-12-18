@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import date, datetime, timezone
 from urllib.parse import urlencode
 
+from disasterai import live
 from disasterai.live import Alert
 
 API_URL = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
@@ -25,11 +26,14 @@ HAZARDS = {
     "TS": "tsunami",
 }
 LEVELS = {"green", "orange", "red"}
+# Types asked for. "TS" is NOT accepted by the API: added to the list, it silently returns
+# earthquakes only (checked 2026-12-17), so tsunamis are only mapped if they ever appear.
+REQUESTED = ("EQ", "TC", "FL", "VO", "DR", "WF")
 
 
 def page_url(start: date, end: date, page: int = 1) -> str:
     query = {
-        "eventlist": ";".join(HAZARDS),
+        "eventlist": ";".join(REQUESTED),
         "fromdate": start.isoformat(),
         "todate": end.isoformat(),
         "alertlevel": "green;orange;red",
@@ -83,4 +87,17 @@ def parse(document: dict, skipped: Counter | None = None) -> list[Alert]:
                 url=urls.get("report") if isinstance(urls, dict) else None,
             )
         )
+    return alerts
+
+
+def fetch(
+    start: date, end: date, max_pages: int = 20, skipped: Counter | None = None
+) -> list[Alert]:
+    """Every page of events active between ``start`` and ``end`` (at most ``max_pages``)."""
+    alerts: list[Alert] = []
+    for page in range(1, max_pages + 1):
+        document = live.fetch_json(page_url(start, end, page))
+        alerts += parse(document, skipped)
+        if len(document.get("features", [])) < PAGE_SIZE:
+            break
     return alerts

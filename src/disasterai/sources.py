@@ -57,20 +57,25 @@ def raw_sources() -> list[Source]:
     return sources
 
 
-def fetch(url: str, destination: Path, retries: int = 3, timeout: float = 120) -> int:
-    """Download ``url`` to ``destination`` (written atomically); return the size in bytes."""
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    partial = destination.with_name(destination.name + ".part")
+def read_url(url: str, retries: int = 3, timeout: float = 120) -> bytes:
+    """The body of ``url``, retrying network errors with a growing pause."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(1, retries + 1):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                data = response.read()
-            break
+                return response.read()
         except OSError:
             if attempt == retries:
                 raise
             time.sleep(2**attempt)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def fetch(url: str, destination: Path, retries: int = 3, timeout: float = 120) -> int:
+    """Download ``url`` to ``destination`` (written atomically); return the size in bytes."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(destination.name + ".part")
+    data = read_url(url, retries, timeout)
     partial.write_bytes(data)
     partial.replace(destination)
     return len(data)

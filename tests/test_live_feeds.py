@@ -105,6 +105,28 @@ def test_gdacs_parse_maps_hazards_levels_and_dates():
 
 def test_gdacs_page_url():
     url = gdacs.page_url(date(2026, 12, 1), date(2026, 12, 17), page=2)
-    assert "eventlist=EQ;TC;FL;VO;DR;WF;TS" in url
+    assert "eventlist=EQ;TC;FL;VO;DR;WF&" in url  # no TS: it breaks the whole list
     assert "fromdate=2026-12-01&todate=2026-12-17" in url
     assert url.endswith("pagenumber=2")
+
+
+def test_gdacs_fetch_follows_pages_until_a_short_one(monkeypatch):
+    full = {"features": [GDACS_PAGE["features"][0]] * gdacs.PAGE_SIZE}
+    short = {"features": GDACS_PAGE["features"][1:2]}
+    pages = []
+
+    def fake_fetch(url):
+        pages.append(url)
+        return full if len(pages) == 1 else short
+
+    monkeypatch.setattr(gdacs.live, "fetch_json", fake_fetch)
+    alerts = gdacs.fetch(date(2026, 12, 1), date(2026, 12, 17))
+    assert len(alerts) == gdacs.PAGE_SIZE + 1
+    assert [url[-1] for url in pages] == ["1", "2"]
+
+
+def test_usgs_fetch_reads_the_chosen_feed(monkeypatch):
+    seen = []
+    monkeypatch.setattr(usgs.live, "fetch_json", lambda url: seen.append(url) or USGS_FEED)
+    assert len(usgs.fetch("2.5_day")) == 1
+    assert seen == ["https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson"]

@@ -6,6 +6,7 @@ Each feed is read into the same :class:`Alert` record, then stored by
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -35,3 +36,9 @@ class Alert:
 
 def from_epoch_ms(value: int | float) -> datetime:
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+
+
+def fetch_json(url: str, timeout: float = 60) -> dict:
+    from disasterai.sources import read_url
+
+    return json.loads(read_url(url, timeout=timeout))

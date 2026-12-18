@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from disasterai import live
 from disasterai.live import Alert, from_epoch_ms
 
 FEED_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/{feed}.geojson"
@@ -61,3 +62,7 @@ def parse(document: dict, skipped: Counter | None = None) -> list[Alert]:
             )
         )
     return alerts
+
+
+def fetch(feed: str = DEFAULT_FEED, skipped: Counter | None = None) -> list[Alert]:
+    return parse(live.fetch_json(feed_url(feed)), skipped)
