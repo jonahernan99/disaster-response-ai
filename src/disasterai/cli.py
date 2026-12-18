@@ -158,6 +158,24 @@ def cmd_live_fetch(args: argparse.Namespace) -> int:
     return 1 if failures == args.times * len(sources) else 0
 
 
+def cmd_live_near(args: argparse.Namespace) -> int:
+    from disasterai.db import connect
+    from disasterai.live.nearby import near_colombia
+
+    with connect(_dsn(args)) as conn:
+        rows = near_colombia(conn, km=args.km, days=args.days)
+    if not rows:
+        print(f"no alert of the last {args.days} days within {args.km:g} km of a municipality")
+    for row in rows:
+        level = row["alert_level"] or "no level"
+        print(
+            f"{row['event_time']:%Y-%m-%d} {row['source']} {row['hazard']} ({level}): "
+            f"{row['title']}, {row['km']} km from {row['municipality']} ({row['department']}); "
+            f"{row['past_events']} past {row['hazard']} events there"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="disasterai",
@@ -227,6 +245,14 @@ def build_parser() -> argparse.ArgumentParser:
     live_fetch.add_argument("--times", type=int, default=1, help="fetch this many rounds")
     live_fetch.add_argument("--every", type=float, default=300, help="seconds between rounds")
     live_fetch.set_defaults(func=cmd_live_fetch)
+
+    live_near = live_commands.add_parser(
+        "near", help="recent alerts near Colombian municipalities, with their past events"
+    )
+    _add_dsn(live_near)
+    live_near.add_argument("--km", type=float, default=100, help="distance to a municipality")
+    live_near.add_argument("--days", type=int, default=30, help="alerts of the last N days")
+    live_near.set_defaults(func=cmd_live_near)
     return parser
 
 
