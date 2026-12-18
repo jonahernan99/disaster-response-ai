@@ -2,6 +2,30 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-17
+
+Module 2 (Advanced Databases), second part: live alerts and concurrency. Module 2 is done.
+
+### Added
+
+- `live.usgs` and `live.gdacs`: readers and fetchers for the USGS earthquake feeds and the
+  GDACS event list (paged), both without a key, into one `Alert` record.
+- `db/live.sql`: `live_alert` keyed by source and id with the source's modification time as
+  version, a trigger that keeps replaced versions, an `ingest_run` log, GiST indexes for
+  alerts and municipality centres.
+- `live.ingest`: one transaction per batch, newest version wins, stale versions counted,
+  rows written in key order so parallel writers cannot deadlock, merged USGS ids resolved.
+- `live.nearby`: nearest Colombian municipality (KNN `<->`) and its past events of the same
+  hazard.
+- `disasterai live fetch` (once or as a poller) and `disasterai live near`.
+- Concurrency tests: a deliberate deadlock, eight parallel writers, the lost update under
+  READ COMMITTED vs REPEATABLE READ vs an atomic update.
+
+### Changed
+
+- The test connection runs in autocommit, so `transaction()` blocks are real transactions.
+- `sources.read_url` is shared by the raw downloads and the live feeds.
+
 ## [0.3.0] - 2026-12-14
 
 Module 2 (Advanced Databases), first part: a PostgreSQL + PostGIS store and an index study.
