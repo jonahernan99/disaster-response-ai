@@ -274,3 +274,34 @@ def db_events():
             description="Calgary AB, June 2013. Heavy rain.",
         ),
     ]
+
+
+@pytest.fixture
+def pg_connect(pg):
+    """Opens more connections to the schema of ``pg`` (for tests with parallel writers)."""
+    import os
+
+    import psycopg
+
+    schema = pg.execute("select current_schema()").fetchone()[0]
+    opened = []
+
+    def connect():
+        conn = psycopg.connect(
+            os.environ[TEST_DSN_ENVIRONMENT], options=f"-c search_path={schema},public"
+        )
+        opened.append(conn)
+        return conn
+
+    yield connect
+    for conn in opened:
+        conn.close()
+
+
+@pytest.fixture
+def live_pg(pg):
+    """``pg`` with the live-alert tables of live.sql."""
+    from disasterai.live.ingest import create_live_schema
+
+    create_live_schema(pg)
+    return pg

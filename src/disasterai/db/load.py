@@ -176,13 +176,27 @@ def _upsert(conn: psycopg.Connection, sql: str, rows: list[tuple]) -> int:
     return len(rows)
 
 
+def hazard_rows() -> list[tuple[str, str]]:
+    """``(hazard, group)`` for every hazard of the taxonomy."""
+    table = HazardTable.load()
+    rows = {
+        (h.hazard, h.group) for source in ("ungrd", "cdd") for h in table.labels(source).values()
+    }
+    rows.add(("other", "other"))  # what an unknown label becomes
+    return sorted(rows)
+
+
+def upsert_hazards(conn: psycopg.Connection) -> int:
+    return _upsert(
+        conn,
+        "insert into hazard values (%s, %s) "
+        "on conflict (hazard) do update set hazard_group = excluded.hazard_group",
+        hazard_rows(),
+    )
+
+
 def load_reference(conn: psycopg.Connection, divipola: Path) -> dict[str, int]:
     """Upsert countries, datasets, hazards, departments/provinces and municipalities."""
-    table = HazardTable.load()
-    hazards = sorted(
-        {(h.hazard, h.group) for source in ("ungrd", "cdd") for h in table.labels(source).values()}
-        | {("other", "other")}  # what an unknown label becomes
-    )
     admin1 = [("CO", code, name) for code, name in colombia.DEPARTMENTS.items()]
     admin1 += [("CA", code, name) for code, name in canada.PROVINCES.items()]
     admin2 = [
@@ -210,12 +224,7 @@ def load_reference(conn: psycopg.Connection, divipola: Path) -> dict[str, int]:
             "(excluded.country_code, excluded.source, excluded.licence, excluded.url)",
             dataset_rows(),
         ),
-        "hazard": _upsert(
-            conn,
-            "insert into hazard values (%s, %s) "
-            "on conflict (hazard) do update set hazard_group = excluded.hazard_group",
-            hazards,
-        ),
+        "hazard": upsert_hazards(conn),
         "admin1": _upsert(
             conn,
             "insert into admin1 values (%s, %s, %s) "
