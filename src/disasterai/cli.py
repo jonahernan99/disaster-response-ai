@@ -112,6 +112,52 @@ def cmd_db_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def fetch_alerts(source: str, args: argparse.Namespace):
+    from collections import Counter
+    from datetime import date, timedelta
+
+    from disasterai.live import gdacs, usgs
+
+    skipped: Counter = Counter()
+    if source == "usgs":
+        alerts = usgs.fetch(args.feed, skipped)
+    else:
+        today = date.today()
+        alerts = gdacs.fetch(today - timedelta(days=args.days), today, skipped=skipped)
+    return alerts, skipped
+
+
+def cmd_live_fetch(args: argparse.Namespace) -> int:
+    import time
+
+    from disasterai.db import connect, create_schema
+    from disasterai.live.ingest import create_live_schema, ingest
+
+    sources = ["usgs", "gdacs"] if args.source == "all" else [args.source]
+    failures = 0
+    with connect(_dsn(args)) as conn:
+        create_schema(conn)
+        create_live_schema(conn)
+        for round_number in range(1, args.times + 1):
+            for source in sources:
+                try:
+                    alerts, skipped = fetch_alerts(source, args)
+                except OSError as error:  # a poller survives a network failure
+                    failures += 1
+                    print(f"{source}: fetch failed: {error}", file=sys.stderr)
+                    continue
+                report = ingest(conn, source, alerts)
+                note = f", skipped {dict(skipped)}" if skipped else ""
+                print(
+                    f"{source}: {report.fetched} alerts: {report.inserted} new, "
+                    f"{report.updated} updated, {report.unchanged} unchanged, "
+                    f"{report.stale} stale, {report.merged} merged (run {report.run_id}){note}"
+                )
+            if round_number < args.times:
+                time.sleep(args.every)
+    return 1 if failures == args.times * len(sources) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="disasterai",
@@ -168,6 +214,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/databases"), help="report folder"
     )
     db_bench.set_defaults(func=cmd_db_bench)
+
+    live = commands.add_parser("live", help="live alerts from USGS and GDACS (module 2)")
+    live_commands = live.add_subparsers(dest="live_command", metavar="live_command", required=True)
+    live_fetch = live_commands.add_parser(
+        "fetch", help="fetch the feeds and store them (newest version wins)"
+    )
+    _add_dsn(live_fetch)
+    live_fetch.add_argument("--source", choices=["usgs", "gdacs", "all"], default="all")
+    live_fetch.add_argument("--feed", default="4.5_week", help="USGS summary feed")
+    live_fetch.add_argument("--days", type=int, default=30, help="GDACS: events of the last N days")
+    live_fetch.add_argument("--times", type=int, default=1, help="fetch this many rounds")
+    live_fetch.add_argument("--every", type=float, default=300, help="seconds between rounds")
+    live_fetch.set_defaults(func=cmd_live_fetch)
     return parser
 
 
