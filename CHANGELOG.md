@@ -2,6 +2,23 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-19
+
+Module 3 (Machine Learning), first part: unsupervised profiles and a supervised triage model.
+
+### Added
+
+- `ml.profiles`: hazard mix per Colombian municipality, centred log-ratio transform, PCA,
+  k-means with k chosen by silhouette among bootstrap-stable partitions.
+- `ml.figures`, `ml.report` and `disasterai profiles`: profile mixes, a dot map per profile, a
+  PCA biplot, `municipalities.csv` and a README; `reports/profiles/` committed.
+- `ml.impact`: will a report affect 100+ people? Features known at report time (history from
+  earlier dates only), time split 2019-2023 / 2024 / 2025, four models against a hazard-rate
+  baseline, paired bootstrap interval, grouped permutation importance, top-10% triage view.
+- `ml.impact_report` and `disasterai impact`: precision-recall curves, calibration and
+  importance figures; `reports/impact/` committed.
+- Extra `ml` (scikit-learn).
+
 ## [0.4.0] - 2026-12-17
 
 Module 2 (Advanced Databases), second part: live alerts and concurrency. Module 2 is done.
