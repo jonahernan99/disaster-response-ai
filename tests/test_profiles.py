@@ -134,3 +134,29 @@ def test_fit_profiles_recovers_the_three_mixes():
     assert sum(result.region_table()["Pacific"]) == 12
     assert result.pca_scores.shape == (36, 2)
     assert sum(result.pca_variance) == pytest.approx(1)
+
+
+def test_report_and_cli(tmp_path, capsys):
+    from disasterai.cli import main
+    from disasterai.events import write_events
+
+    events_csv = tmp_path / "events.csv"
+    write_events(make_events(), events_csv)
+    out = tmp_path / "profiles"
+    assert main(["profiles", "--events", str(events_csv), "--out", str(out), "--boots", "5"]) == 0
+    printed = capsys.readouterr().out
+    assert "36 municipalities in 3 profiles:" in printed
+
+    readme = (out / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# Module 3: hazard profiles")
+    assert "| 3 **(chosen)** |" in readme
+    assert "| Pacific |" in readme
+    rows = (out / "municipalities.csv").read_text(encoding="utf-8").splitlines()
+    assert rows[0].startswith("admin2_code,municipality,department,region,profile")
+    assert len(rows) == 37
+    for name in ("mixes", "map", "biplot"):
+        assert (out / "figures" / f"{name}.png").stat().st_size > 10_000
+    import json
+
+    res = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert res["k"] == 3 and sum(c["municipalities"] for c in res["clusters"]) == 36

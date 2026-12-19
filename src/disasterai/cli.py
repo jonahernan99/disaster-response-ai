@@ -59,6 +59,22 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_profiles(args: argparse.Namespace) -> int:
+    from disasterai.events import read_events
+    from disasterai.ml.profiles import fit_profiles, municipality_table
+    from disasterai.ml.report import write_report
+
+    table = municipality_table(read_events(args.events), min_events=args.min_events)
+    profiles = fit_profiles(table, k=args.k, boots=args.boots)
+    path = write_report(profiles, args.out)
+    sizes = [int((profiles.labels == c).sum()) for c in range(profiles.k)]
+    print(f"{len(table.codes)} municipalities in {profiles.k} profiles:")
+    for number, (name, size) in enumerate(zip(profiles.names(), sizes, strict=True), start=1):
+        print(f"  {number}. {name}: {size}")
+    print(f"report: {path}")
+    return 0
+
+
 def _dsn(args: argparse.Namespace) -> str:
     import os
 
@@ -208,6 +224,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/analytics"), help="report folder"
     )
     analyze.set_defaults(func=cmd_analyze)
+
+    profiles = commands.add_parser(
+        "profiles", help="hazard profiles of Colombian municipalities (module 3)"
+    )
+    profiles.add_argument(
+        "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+    )
+    profiles.add_argument(
+        "--out", type=Path, default=Path("reports/profiles"), help="report folder"
+    )
+    profiles.add_argument(
+        "--min-events", type=int, default=10, help="leave out municipalities with fewer events"
+    )
+    profiles.add_argument(
+        "--k", type=int, default=None, help="number of profiles (default: chosen)"
+    )
+    profiles.add_argument("--boots", type=int, default=50, help="bootstrap samples per k")
+    profiles.set_defaults(func=cmd_profiles)
 
     db = commands.add_parser("db", help="PostgreSQL + PostGIS store (module 2)")
     db_commands = db.add_subparsers(dest="db_command", metavar="db_command", required=True)
