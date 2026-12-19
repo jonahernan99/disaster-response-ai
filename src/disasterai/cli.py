@@ -75,6 +75,25 @@ def cmd_profiles(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_impact(args: argparse.Namespace) -> int:
+    from disasterai.enso import read_oni
+    from disasterai.events import read_events
+    from disasterai.ml.impact import build_dataset, evaluate
+    from disasterai.ml.impact_report import write_report
+
+    dataset = build_dataset(read_events(args.events), read_oni(args.oni))
+    evaluation = evaluate(dataset, draws=args.draws)
+    path = write_report(evaluation, args.out)
+    chosen = evaluation.test[evaluation.chosen]
+    base = next(v for k, v in evaluation.test.items() if k.endswith("(baseline)"))
+    print(
+        f"chosen on validation: {evaluation.chosen}; test average precision "
+        f"{chosen['average_precision']:.3f} (baseline {base['average_precision']:.3f})"
+    )
+    print(f"report: {path}")
+    return 0
+
+
 def _dsn(args: argparse.Namespace) -> str:
     import os
 
@@ -242,6 +261,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     profiles.add_argument("--boots", type=int, default=50, help="bootstrap samples per k")
     profiles.set_defaults(func=cmd_profiles)
+
+    impact = commands.add_parser(
+        "impact", help="triage model: will a report affect 100+ people? (module 3)"
+    )
+    impact.add_argument(
+        "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+    )
+    impact.add_argument(
+        "--oni", type=Path, default=DEFAULT_RAW / "oni.ascii.txt", help="NOAA ONI file"
+    )
+    impact.add_argument("--out", type=Path, default=Path("reports/impact"), help="report folder")
+    impact.add_argument("--draws", type=int, default=1000, help="bootstrap draws")
+    impact.set_defaults(func=cmd_impact)
 
     db = commands.add_parser("db", help="PostgreSQL + PostGIS store (module 2)")
     db_commands = db.add_subparsers(dest="db_command", metavar="db_command", required=True)

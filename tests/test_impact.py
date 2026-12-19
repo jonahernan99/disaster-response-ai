@@ -110,3 +110,38 @@ def test_evaluate_needs_severe_events_in_every_period():
     events = [e for e in synthetic_events() if not e.start_date.startswith("2025")]
     with pytest.raises(ValueError, match="test years hold no severe events"):
         im.evaluate(im.build_dataset(events, oni={}))
+
+
+def test_report_and_cli(tmp_path, capsys):
+    import json
+
+    from disasterai.cli import main
+    from disasterai.events import write_events
+
+    events_csv = tmp_path / "events.csv"
+    write_events(synthetic_events(), events_csv)
+    oni = tmp_path / "oni.ascii.txt"
+    oni.write_text(" SEAS  YR   TOTAL   ANOM\n  DJF 2019  26.00   0.50\n", encoding="utf-8")
+    out = tmp_path / "impact"
+    args = ["impact", "--events", str(events_csv), "--oni", str(oni), "--out", str(out)]
+    assert main([*args, "--draws", "100"]) == 0
+    assert "chosen on validation:" in capsys.readouterr().out
+
+    readme = (out / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# Module 3: which reported emergencies will affect 100+ people?")
+    assert "**(chosen on validation)**" in readme
+    assert "**Calibration.**" in readme
+    res = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert res["events"] == {"training": 2000, "validation": 400, "test": 400}
+    assert len(res["calibration"]) == 10
+    for name in ("pr_curves", "calibration", "importance"):
+        assert (out / "figures" / f"{name}.png").stat().st_size > 10_000
+
+
+def test_calibration_sentence():
+    from disasterai.ml.impact_report import _calibration_sentence
+
+    rows = [{"predicted": 0.1, "observed": 0.12}, {"predicted": 0.46, "observed": 0.66}]
+    sentence = _calibration_sentence(rows)
+    assert "within 2 percentage points" in sentence
+    assert "underestimates: it predicts 46% on average and 66% were severe" in sentence
