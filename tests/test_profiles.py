@@ -160,3 +160,20 @@ def test_report_and_cli(tmp_path, capsys):
 
     res = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert res["k"] == 3 and sum(c["municipalities"] for c in res["clusters"]) == 36
+
+
+def test_close_call_names_a_stable_rival_within_the_margin():
+    from disasterai.ml.report import _close_call
+
+    res = {
+        "k": 3,
+        "min_stability": 0.8,
+        "candidates": [
+            {"k": 2, "silhouette": 0.229, "stability": 0.91},
+            {"k": 3, "silhouette": 0.232, "stability": 0.85},
+            {"k": 4, "silhouette": 0.228, "stability": 0.70},  # close but unstable
+            {"k": 5, "silhouette": 0.19, "stability": 0.95},  # stable but far
+        ],
+    }
+    (sentence,) = _close_call(res, res["candidates"][1])
+    assert sentence.startswith("k = 2 scores almost the same (silhouette 0.229")

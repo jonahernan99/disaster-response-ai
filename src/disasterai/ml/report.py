@@ -86,7 +86,23 @@ def write_municipalities(profiles: Profiles, path: Path) -> Path:
 def _pc_meaning(loadings: dict[str, float]) -> str:
     ordered = sorted(loadings.items(), key=lambda item: item[1])
     low, high = ordered[0][0], ordered[-1][0]
-    return f"{PART_LABELS[high]} rather than {PART_LABELS[low]}"
+    return f"from {PART_LABELS[low]} to {PART_LABELS[high]}"
+
+
+def _close_call(res: dict, chosen: dict, margin: float = 0.01) -> list[str]:
+    """A sentence when another stable k scores almost the same silhouette."""
+    rivals = [
+        c
+        for c in res["candidates"]
+        if c["k"] != res["k"]
+        and c["stability"] >= res["min_stability"]
+        and chosen["silhouette"] - c["silhouette"] < margin
+    ]
+    return [
+        f"k = {c['k']} scores almost the same (silhouette {c['silhouette']:.3f}, stability "
+        f"{c['stability']:.2f}); the rule picks the higher silhouette, but the choice is close."
+        for c in rivals
+    ]
 
 
 def markdown(res: dict) -> str:
@@ -164,10 +180,11 @@ def markdown(res: dict) -> str:
         f"bootstrap samples, adjusted Rand index {chosen['stability']:.2f}) but they overlap; "
         "most municipalities sit on a continuum between them rather than in separate groups. "
         "Use them as a summary, not as hard categories.",
+        *_close_call(res, chosen),
         "",
         f"The first two principal components hold {variance[0]:.0%} and {variance[1]:.0%} of "
-        f"the variation in the mixes. PC1 separates {_pc_meaning(pca['loadings']['PC1'])}; "
-        f"PC2 separates {_pc_meaning(pca['loadings']['PC2'])}.",
+        f"the variation in the mixes. PC1 runs {_pc_meaning(pca['loadings']['PC1'])}, "
+        f"PC2 {_pc_meaning(pca['loadings']['PC2'])}.",
         "",
         "![First two principal components](figures/biplot.png)",
         "",
