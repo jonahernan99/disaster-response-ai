@@ -16,7 +16,9 @@ Everything runs on free, public data and a single laptop GPU (plus free Kaggle n
 long training runs). No paid APIs.
 
 > **Status:** early. Modules 0 (shared data), 1 (analytics) and 2 (databases, including
-> live alerts) are done. Results are added only after they are measured and checked.
+> live alerts) are done; module 3 (machine learning) has its profiles and triage model, with a
+> reinforcement-learning simulator next. Results are added only after they are measured and
+> checked.
 
 ## One project, one module per course
 
@@ -30,7 +32,7 @@ solutions or group work.
 | (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
 | Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); live USGS and GDACS alerts ingested by concurrent writers | Done |
-| Machine Learning | 1 | Impact prediction, risk profiles of municipalities (clustering, PCA), a small reinforcement-learning relief-allocation simulator | Planned |
+| Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means) and a [triage model for severe emergencies](reports/impact/README.md); next: a small reinforcement-learning relief-allocation simulator | In progress |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
 | Data Warehousing and Visualization | 2 | Star schema and Power BI operations dashboard | Planned |
@@ -215,6 +217,44 @@ A real run on 2026-12-17: the USGS week of magnitude 4.5+ held 110 earthquakes; 
 how many events of the same hazard UNGRD recorded there since 2019. On 2026-12-17 three
 earthquakes of the last 30 days were within 100 km of a municipality, all in Chocó.
 
+## Module 3: machine learning
+
+**Hazard profiles** (`disasterai profiles`, [report](reports/profiles/README.md)). Which mixes
+of hazards do Colombian municipalities report? The shares of floods, landslides, wildfires,
+storms, structural fires and the rest are compositional, so 957 municipalities with at least
+10 located events are compared in centred log-ratio space with PCA and k-means; the volume of
+events, which depends on size and reporting, is kept out of the clustering. The number of
+profiles is the best silhouette among the k that survive bootstrap resampling:
+
+| Profile | Municipalities | Where | Median people affected / year |
+|---|---:|---|---:|
+| Wildfires (35%) and landslides (34%) | 460 | 64% of Andean municipalities | 92 |
+| Wildfires (65%) | 324 | 62% of Caribbean, 77% of Orinoquía municipalities | 191 |
+| Floods (46%) and storms (18%) | 173 | 33% of Caribbean, 28% of Pacific municipalities | 1,162 |
+
+The silhouette is 0.23: the profiles are stable tendencies (bootstrap adjusted Rand index
+0.85), not separate groups, and k = 2 scores almost the same. The report says so.
+
+![Hazard mix of each profile](reports/profiles/figures/mixes.png)
+
+**Triage model** (`disasterai impact`, [report](reports/impact/README.md)). When an emergency is
+reported, can we tell which reports will affect 100 or more people, using only what is known
+at report time (hazard, region, month, El Niño index, the history of the place counted from
+earlier dates only)? Split by time: trained on 2019-2023, model chosen on 2024, tested once on
+2025.
+
+| On 2025 reports (3,527, 16% severe) | Average precision | Severe events found in the top 10% |
+|---|---:|---:|
+| Hazard-rate baseline | 0.34 | 18% |
+| Random forest (chosen on 2024) | 0.54 (95% CI 0.50-0.58) | 41% |
+
+Hazard, the history of the place and the region carry the model; the El Niño index and the
+month add nothing measurable to the size of a single report, although they shape how many
+reports there are (module 1). Gradient boosting scored a little higher on 2025 (0.56), inside
+the interval; the choice made on 2024 stands.
+
+![Precision against recall on the 2025 reports](reports/impact/figures/pr_curves.png)
+
 ## Usage
 
 ```bash
@@ -230,6 +270,10 @@ disasterai db load            # tables, constraints and indexes; safe to run aga
 disasterai db bench           # reports/databases: results.json, figure, README.md
 disasterai live fetch         # USGS + GDACS once; --times 12 --every 300 to poll for an hour
 disasterai live near --km 100 # recent alerts near Colombian municipalities, with their history
+
+# module 3: needs the ml extra (scikit-learn)
+disasterai profiles           # reports/profiles: hazard profiles of municipalities
+disasterai impact             # reports/impact: triage model, tested on the last year
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
