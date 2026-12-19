@@ -1,0 +1,153 @@
+{
+  "calibration": [
+    {
+      "predicted": 0.013972864740702962,
+      "observed": 0.014164305949008499
+    },
+    {
+      "predicted": 0.02059153551326854,
+      "observed": 0.019830028328611898
+    },
+    {
+      "predicted": 0.026640268205147928,
+      "observed": 0.025495750708215296
+    },
+    {
+      "predicted": 0.035976400127573034,
+      "observed": 0.0453257790368272
+    },
+    {
+      "predicted": 0.06348458127961931,
+      "observed": 0.053824362606232294
+    },
+    {
+      "predicted": 0.10883554180711431,
+      "observed": 0.0906515580736544
+    },
+    {
+      "predicted": 0.143470754715787,
+      "observed": 0.11614730878186968
+    },
+    {
+      "predicted": 0.20779331848650073,
+      "observed": 0.2528409090909091
+    },
+    {
+      "predicted": 0.3071016332534466,
+      "observed": 0.3494318181818182
+    },
+    {
+      "predicted": 0.45886263546978995,
+      "observed": 0.6590909090909091
+    }
+  ],
+  "severe_people": 100,
+  "years": {
+    "training": [
+      2019,
+      2023
+    ],
+    "validation": 2024,
+    "test": 2025
+  },
+  "events": {
+    "training": 20685,
+    "validation": 3193,
+    "test": 3527
+  },
+  "chosen": "random forest",
+  "validation": {
+    "hazard rate (baseline)": {
+      "events": 3193,
+      "severe_rate": 0.1788286877544629,
+      "average_precision": 0.3026403917489888,
+      "roc_auc": 0.6575470790736072,
+      "brier": 0.1386333623477403,
+      "precision_top10": 0.34169278996865204,
+      "recall_top10": 0.19089316987740806
+    },
+    "logistic regression": {
+      "events": 3193,
+      "severe_rate": 0.1788286877544629,
+      "average_precision": 0.4434940485794554,
+      "roc_auc": 0.7133950768186743,
+      "brier": 0.12575549573785968,
+      "precision_top10": 0.5862068965517241,
+      "recall_top10": 0.3274956217162872
+    },
+    "random forest": {
+      "events": 3193,
+      "severe_rate": 0.1788286877544629,
+      "average_precision": 0.48120710205378214,
+      "roc_auc": 0.8044319853162183,
+      "brier": 0.12164119531493953,
+      "precision_top10": 0.5862068965517241,
+      "recall_top10": 0.3274956217162872
+    },
+    "gradient boosting": {
+      "events": 3193,
+      "severe_rate": 0.1788286877544629,
+      "average_precision": 0.45027746442171135,
+      "roc_auc": 0.7837962758873122,
+      "brier": 0.1244734229388685,
+      "precision_top10": 0.5235109717868338,
+      "recall_top10": 0.29246935201401053
+    }
+  },
+  "test": {
+    "hazard rate (baseline)": {
+      "events": 3527,
+      "severe_rate": 0.16246101502693508,
+      "average_precision": 0.34087847728456916,
+      "roc_auc": 0.7870217092568893,
+      "brier": 0.11708466444335433,
+      "precision_top10": 0.3002832861189802,
+      "recall_top10": 0.1849912739965096
+    },
+    "logistic regression": {
+      "events": 3527,
+      "severe_rate": 0.16246101502693508,
+      "average_precision": 0.5456592408184733,
+      "roc_auc": 0.8639446498432628,
+      "brier": 0.10065399634679911,
+      "precision_top10": 0.6090651558073654,
+      "recall_top10": 0.37521815008726006
+    },
+    "random forest": {
+      "events": 3527,
+      "severe_rate": 0.16246101502693508,
+      "average_precision": 0.5415339357743589,
+      "roc_auc": 0.8519261604048582,
+      "brier": 0.10193300832441277,
+      "precision_top10": 0.660056657223796,
+      "recall_top10": 0.40663176265270506
+    },
+    "gradient boosting": {
+      "events": 3527,
+      "severe_rate": 0.16246101502693508,
+      "average_precision": 0.5618212080874578,
+      "roc_auc": 0.8528566584073892,
+      "brier": 0.0993688682917458,
+      "precision_top10": 0.6515580736543909,
+      "recall_top10": 0.4013961605584642
+    }
+  },
+  "test_intervals": {
+    "average_precision_ci": [
+      0.4991,
+      0.5847
+    ],
+    "gain_over_baseline_ci": [
+      0.1672,
+      0.2357
+    ]
+  },
+  "importance": {
+    "hazard": 0.18948702173946932,
+    "place history": 0.12547505953562438,
+    "region": 0.07407011972636404,
+    "municipality_known": 0.00403049758572902,
+    "oni": -0.0028173013415768054,
+    "month": -0.01329383816826064
+  }
+}
