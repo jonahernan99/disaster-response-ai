@@ -1,0 +1,195 @@
+"""Sending a few response teams where they matter most: a reinforcement-learning simulator.
+
+The setting is stylised on purpose. A national body has a handful of response teams.
+Colombian emergency reports (UNGRD, wildfires left out as in the triage model) arrive day by
+day, and for each report, while a team is free, it decides at once whether to send one. A
+team sent to an event that turns out to affect ``SEVERE_PEOPLE`` or more people is busy for
+``SEVERE_DAYS`` days; sent to a minor one, it is back after ``MINOR_DAYS``. The aim is to
+reach as many severe events as possible.
+
+The decision is sequential: a team sent to a doubtful report now may be missing when a severe
+one arrives tomorrow. Every policy is replayed on the same reports in the same order:
+
+* first come, first served: send a team whenever one is free;
+* a fixed threshold on a risk score: the triage model's, or the per-hazard baseline's;
+* tabular Q-learning, whose decision may depend on how many teams are free and the season;
+* hindsight: sending teams only to the events that turned out severe. An upper bound, not a
+  policy: with equal busy times, taking every severe event while a team is free is optimal.
+
+Scores are forward-chained: the scores of year y come from models fitted only on earlier
+years, so policies are tuned and tested on scores as good as they would be in use. The data
+records dates but no time of day, so reports of one day arrive in random order; results are
+averaged over many such orders.
+"""
+
+from __future__ import annotations
+
+import heapq
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+
+from disasterai.ml.impact import Dataset, models
+
+SEVERE_DAYS = 3
+MINOR_DAYS = 1
+TEAMS = (2, 4, 8, 16)
+FIRST_SCORED_YEAR = 2020  # 2019 has no earlier year to fit a model on
+TRAIN_YEARS = range(2020, 2024)
+VALID_YEAR = 2024
+TEST_YEAR = 2025
+RAINY_MONTHS = frozenset({4, 5, 6, 10, 11})  # Colombia's two rainy seasons
+TRIAGE, HAZARD, HINDSIGHT = "triage model", "hazard rate", "hindsight"
+
+State = tuple[int, float, bool]  # free teams, risk score, rainy season
+Policy = Callable[[State], bool]
+
+
+@dataclass
+class Stream:
+    """Scored reports in date order."""
+
+    days: np.ndarray
+    years: np.ndarray
+    rainy: np.ndarray
+    severe: np.ndarray
+    people: np.ndarray
+    scores: dict[str, np.ndarray]
+
+    def __len__(self) -> int:
+        return len(self.days)
+
+    def subset(self, mask: np.ndarray) -> Stream:
+        return Stream(
+            days=self.days[mask],
+            years=self.years[mask],
+            rainy=self.rainy[mask],
+            severe=self.severe[mask],
+            people=self.people[mask],
+            scores={k: v[mask] for k, v in self.scores.items()},
+        )
+
+    def year(self, year: int) -> Stream:
+        return self.subset(self.years == year)
+
+    def years_in(self, years: range) -> Stream:
+        return self.subset(np.isin(self.years, list(years)))
+
+
+def forward_scores(dataset: Dataset, model: str = "random forest", seed: int = 0) -> Stream:
+    """Score each year from ``FIRST_SCORED_YEAR`` with models fitted on earlier years only."""
+    keep = dataset.years >= FIRST_SCORED_YEAR
+    triage, hazard = np.zeros(len(dataset.y)), np.zeros(len(dataset.y))
+    for year in sorted(set(dataset.years[keep].tolist())):
+        seen, now = dataset.years < year, dataset.years == year
+        if dataset.y[seen].sum() == 0:
+            raise ValueError(f"no severe events before {year} to fit a model on")
+        for target, name in ((triage, model), (hazard, "hazard rate (baseline)")):
+            fitted = models(dataset, seed)[name].fit(dataset.x[seen], dataset.y[seen])
+            target[now] = fitted.predict_proba(dataset.x[now])[:, 1]
+    months = np.array([date.fromordinal(int(d)).month for d in dataset.days])
+    severe = dataset.y.astype(bool)
+    return Stream(
+        days=dataset.days,
+        years=dataset.years,
+        rainy=np.isin(months, list(RAINY_MONTHS)),
+        severe=severe,
+        people=dataset.people,
+        scores={TRIAGE: triage, HAZARD: hazard, HINDSIGHT: severe.astype(float)},
+    ).subset(keep)
+
+
+def replay_order(stream: Stream, rng: np.random.Generator) -> np.ndarray:
+    """Report indices by day, in random order within a day."""
+    return np.lexsort((rng.random(len(stream)), stream.days))
+
+
+@dataclass
+class Outcome:
+    severe_reached: int
+    severe_total: int
+    people_reached: float
+    sent: int
+
+    @property
+    def share(self) -> float:
+        return self.severe_reached / self.severe_total if self.severe_total else 0.0
+
+
+def run(
+    stream: Stream,
+    teams: int,
+    policy: Policy,
+    order: np.ndarray,
+    score: str = TRIAGE,
+    severe_days: int = SEVERE_DAYS,
+    minor_days: int = MINOR_DAYS,
+    learner=None,
+) -> Outcome:
+    """Replay the reports in ``order``. A ``learner`` sees every decision with its reward, the
+    next decision's state and the days in between (``None`` after the last decision)."""
+    busy: list[int] = []  # the days on which busy teams come back
+    reached = sent = 0
+    people = 0.0
+    previous = None
+    scores, days = stream.scores[score], stream.days
+    for i in order:
+        day = int(days[i])
+        while busy and busy[0] <= day:
+            heapq.heappop(busy)
+        free = teams - len(busy)
+        if free == 0:
+            continue
+        state = (free, float(scores[i]), bool(stream.rainy[i]))
+        if learner is not None and previous is not None:
+            learner.update(*previous[:3], state, day - previous[3])
+        send = policy(state)
+        reward = 0
+        if send:
+            sent += 1
+            severe = bool(stream.severe[i])
+            heapq.heappush(busy, day + (severe_days if severe else minor_days))
+            if severe:
+                reached += 1
+                people += float(stream.people[i])
+                reward = 1
+        previous = (state, send, reward, day)
+    if learner is not None and previous is not None:
+        learner.update(*previous[:3], None, 0)
+    return Outcome(reached, int(stream.severe.sum()), people, sent)
+
+
+def first_come(state: State) -> bool:
+    return True
+
+
+@dataclass
+class Threshold:
+    """Send a team when the risk score reaches ``cut``."""
+
+    cut: float
+
+    def __call__(self, state: State) -> bool:
+        return state[1] >= self.cut
+
+
+def orders(stream: Stream, count: int, seed: int) -> list[np.ndarray]:
+    rng = np.random.default_rng(seed)
+    return [replay_order(stream, rng) for _ in range(count)]
+
+
+def mean_reached(stream: Stream, teams: int, policy: Policy, replays, score: str) -> float:
+    return float(np.mean([run(stream, teams, policy, o, score).severe_reached for o in replays]))
+
+
+def tune_threshold(
+    stream: Stream, teams: int, score: str = TRIAGE, replays: int = 3, seed: int = 0
+) -> float:
+    """The cut, among the score's 0th to 95th percentiles in steps of 5, that reaches the most
+    severe events on ``stream`` (ties: the lowest cut)."""
+    candidates = sorted(set(np.percentile(stream.scores[score], range(0, 100, 5)).tolist()))
+    fixed = orders(stream, replays, seed)
+    results = [mean_reached(stream, teams, Threshold(c), fixed, score) for c in candidates]
+    return candidates[int(np.argmax(results))]
