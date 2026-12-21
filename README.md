@@ -15,10 +15,10 @@ It will grow into four connected parts:
 Everything runs on free, public data and a single laptop GPU (plus free Kaggle notebooks for
 long training runs). No paid APIs.
 
-> **Status:** early. Modules 0 (shared data), 1 (analytics) and 2 (databases, including
-> live alerts) are done; module 3 (machine learning) has its profiles and triage model, with a
-> reinforcement-learning simulator next. Results are added only after they are measured and
-> checked.
+> **Status:** modules 0 (shared data), 1 (analytics), 2 (databases, including live alerts)
+> and 3 (machine learning: profiles, triage model, relief simulator) are done; the NLP,
+> deep-learning and dashboard modules start with the next term. Results are added only after
+> they are measured and checked.
 
 ## One project, one module per course
 
@@ -32,7 +32,7 @@ solutions or group work.
 | (all) | – | Module 0: one events table for Colombia and Canada, with a data-quality report | Done |
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
 | Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); live USGS and GDACS alerts ingested by concurrent writers | Done |
-| Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means) and a [triage model for severe emergencies](reports/impact/README.md); next: a small reinforcement-learning relief-allocation simulator | In progress |
+| Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means), a [triage model for severe emergencies](reports/impact/README.md) and a [relief-team simulator](reports/relief/README.md) (Q-learning against simple rules) | Done |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
 | Data Warehousing and Visualization | 2 | Star schema and Power BI operations dashboard | Planned |
@@ -255,6 +255,28 @@ the interval; the choice made on 2024 stands.
 
 ![Precision against recall on the 2025 reports](reports/impact/figures/pr_curves.png)
 
+**Relief-team simulator** (`disasterai relief`, [report](reports/relief/README.md)). A few
+response teams, and reports arriving day by day: while a team is free, send it now or keep it
+for a worse report tomorrow? A team at a severe event is busy for three days, at a minor one
+for one. The 2025 reports are replayed (random order within each day, 200 orders) with scores
+from models fitted on earlier years only. Rules and Q-learning were tuned on 2020-2024; the
+discount of Q-learning was chosen on 2024.
+
+| Severe events reached in 2025 (of 573) | 2 teams | 4 teams | 8 teams | 16 teams |
+|---|---:|---:|---:|---:|
+| First come, first served | 85 | 163 | 293 | 446 |
+| Threshold on the per-hazard rate | 118 | 221 | 358 | 454 |
+| Threshold on the triage score | 128 | 226 | 360 | 462 |
+| Q-learning (free teams, score decile, season) | 130 | 227 | 366 | 467 |
+| Hindsight (knows which reports are severe) | 186 | 320 | 451 | 528 |
+
+A risk score matters most when teams are scarce (+51% over first come with 2 teams), and most
+of that gain comes from skipping hazards that are rarely severe. Q-learning adds 1-2% over a
+well-tuned threshold, clear only with 16 teams; it had looked better on 2024, where its
+discount was chosen. The gap to hindsight is the score's, not the dispatch rule's.
+
+![Policies compared by number of teams](reports/relief/figures/policies.png)
+
 ## Usage
 
 ```bash
@@ -274,6 +296,7 @@ disasterai live near --km 100 # recent alerts near Colombian municipalities, wit
 # module 3: needs the ml extra (scikit-learn)
 disasterai profiles           # reports/profiles: hazard profiles of municipalities
 disasterai impact             # reports/impact: triage model, tested on the last year
+disasterai relief             # reports/relief: relief-team simulator, about 6 minutes
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
