@@ -151,3 +151,39 @@ def test_q_learning_learns_to_keep_scarce_teams_for_likely_severe_reports():
     # With one free team it waits for scores at least as high as with two.
     one_free, two_free = learner.lowest_sent()[:, 0]
     assert one_free >= two_free >= 3
+
+
+def scored_years():
+    s = scarce_stream([2020, 2021, 2022, 2023, 2024, 2025], seed=2)
+    s.scores[rl.HAZARD] = np.full(len(s), 0.25)  # one hazard: the baseline cannot rank
+    return s
+
+
+def test_evaluate_teams_follows_the_protocol():
+    result = rl.evaluate_teams(
+        scored_years(), teams=2, orderings=8, episodes=200, seeds=2, gammas=(0.8, 0.9)
+    )
+    assert result["gamma"] in (0.8, 0.9)
+    assert set(result["validation"]["Q-learning by discount"]) == {0.8, 0.9}
+    test = result["test"]
+    assert set(test) == {*rl.POLICIES, rl.HINDSIGHT}
+    assert test[rl.HINDSIGHT]["share_of_hindsight"] == 1
+    for name in rl.POLICIES:
+        assert test[name]["severe_reached"] <= test[rl.HINDSIGHT]["severe_reached"]
+    assert (
+        test["triage threshold"]["severe_reached"]
+        > test["first come, first served"]["severe_reached"]
+    )
+    low, high = result["q_seed_range"]
+    assert low <= test["Q-learning"]["severe_reached"] <= high
+    assert len(result["curve"]) == 10 and result["curve"][-1][0] == 200
+    assert len(result["lowest_sent"]) == 2 and len(result["edges"]) == 9
+    gap = result["differences"]["triage threshold - first come, first served"]
+    assert gap[0] <= gap[1] and gap[1] > 0
+
+
+def test_evaluate_teams_needs_severe_events_in_every_period():
+    s = scored_years()
+    s.severe = s.severe & (s.years != 2025)
+    with pytest.raises(ValueError, match="test years hold no severe events"):
+        rl.evaluate_teams(s, teams=2, orderings=2, episodes=10, seeds=1, gammas=(0.9,))

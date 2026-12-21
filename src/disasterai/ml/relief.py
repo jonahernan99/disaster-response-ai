@@ -308,3 +308,132 @@ def q_learn(
     learner.exploring = False
     return learner, curve
 
+
+POLICIES = ("first come, first served", "hazard-rate threshold", "triage threshold", "Q-learning")
+GAMMAS = (0.8, 0.9, 0.95)
+
+
+def _interval(values: np.ndarray) -> list[float]:
+    return np.percentile(values, [2.5, 97.5]).round(2).tolist()
+
+
+def evaluate_teams(
+    stream: Stream,
+    teams: int,
+    orderings: int = 200,
+    episodes: int = 5000,
+    seeds: int = 3,
+    gammas: tuple[float, ...] = GAMMAS,
+    free_cap: int | None = None,
+    seed: int = 0,
+) -> dict:
+    """The protocol of the triage model, for one number of teams: tune on 2020-2023 and choose
+    Q-learning's daily discount on 2024; then tune again on 2020-2024 and replay 2025 once,
+    every policy on the same ``orderings`` random within-day orders.
+
+    Q-learning is trained with ``seeds`` seeds; its result is their mean, and the spread of
+    the seeds is reported. Intervals are the 2.5th-97.5th percentiles over the orders, so they
+    show how much the order of a day's reports matters, not how another year would go.
+    """
+    train, valid = stream.years_in(TRAIN_YEARS), stream.year(VALID_YEAR)
+    seen, test = stream.subset(stream.years <= VALID_YEAR), stream.year(TEST_YEAR)
+    for name, part in (("training", train), ("validation", valid), ("test", test)):
+        if not part.severe.any():
+            raise ValueError(f"the {name} years hold no severe events")
+
+    valid_orders = orders(valid, 20, seed + 1)
+    choice, curves = {}, {}
+    for gamma in gammas:
+        results = []
+        for s in range(seeds):
+            learner, curve = q_learn(
+                train,
+                teams,
+                episodes,
+                gamma=gamma,
+                seed=seed + s,
+                free_cap=free_cap,
+                check=lambda q: mean_reached(valid, teams, q, valid_orders[:5], TRIAGE),
+                check_every=max(1, episodes // 10),
+            )
+            results.append(mean_reached(valid, teams, learner, valid_orders, TRIAGE))
+            curves.setdefault(gamma, []).append(curve)
+        choice[gamma] = float(np.mean(results))
+    gamma = max(choice, key=choice.get)
+    validation = {
+        "triage threshold": mean_reached(
+            valid, teams, Threshold(tune_threshold(train, teams, TRIAGE)), valid_orders, TRIAGE
+        ),
+        "first come, first served": mean_reached(valid, teams, first_come, valid_orders, TRIAGE),
+        "Q-learning by discount": choice,
+    }
+
+    cuts = {
+        "triage threshold": tune_threshold(seen, teams, TRIAGE),
+        "hazard-rate threshold": tune_threshold(seen, teams, HAZARD),
+    }
+    learners = [
+        q_learn(seen, teams, episodes, gamma=gamma, seed=seed + s, free_cap=free_cap)[0]
+        for s in range(seeds)
+    ]
+    policies = {
+        "first come, first served": (first_come, TRIAGE),
+        "hazard-rate threshold": (Threshold(cuts["hazard-rate threshold"]), HAZARD),
+        "triage threshold": (Threshold(cuts["triage threshold"]), TRIAGE),
+        HINDSIGHT: (Threshold(0.5), HINDSIGHT),
+    }
+    reached = {name: np.zeros(orderings) for name in [*POLICIES, HINDSIGHT]}
+    people = {name: np.zeros(orderings) for name in reached}
+    by_seed = np.zeros((seeds, orderings))
+    for j, order in enumerate(orders(test, orderings, seed + 2)):
+        for name, (policy, score) in policies.items():
+            out = run(test, teams, policy, order, score)
+            reached[name][j], people[name][j] = out.severe_reached, out.people_reached
+        outs = [run(test, teams, learner, order, TRIAGE) for learner in learners]
+        by_seed[:, j] = [o.severe_reached for o in outs]
+        reached["Q-learning"][j] = by_seed[:, j].mean()
+        people["Q-learning"][j] = np.mean([o.people_reached for o in outs])
+
+    severe = int(test.severe.sum())
+    best = reached[HINDSIGHT]
+    return {
+        "teams": teams,
+        "severe_events": severe,
+        "reports": len(test),
+        "gamma": gamma,
+        "validation": validation,
+        "cuts": cuts,
+        "test": {
+            name: {
+                "severe_reached": float(values.mean()),
+                "share_of_severe": float(values.mean() / severe),
+                "share_of_hindsight": float((values / best).mean()),
+                "people_reached": float(people[name].mean()),
+            }
+            for name, values in reached.items()
+        },
+        "q_seed_range": [float(by_seed.mean(axis=1).min()), float(by_seed.mean(axis=1).max())],
+        "differences": {
+            "Q-learning - triage threshold": _interval(
+                reached["Q-learning"] - reached["triage threshold"]
+            ),
+            "triage threshold - first come, first served": _interval(
+                reached["triage threshold"] - reached["first come, first served"]
+            ),
+            "triage threshold - hazard-rate threshold": _interval(
+                reached["triage threshold"] - reached["hazard-rate threshold"]
+            ),
+        },
+        "curve": [[e, float(np.mean(v))] for e, *v in _merge(curves[gamma])],
+        "lowest_sent": learners[0].lowest_sent().tolist(),
+        "edges": learners[0].edges,
+    }
+
+
+def _merge(curves: list[list[tuple[int, float]]]) -> list[tuple]:
+    """Learning curves of several seeds, side by side: (episode, value per seed...)."""
+    return [(points[0][0], *(p[1] for p in points)) for points in zip(*curves, strict=True)]
+
+
+def evaluate(stream: Stream, teams: tuple[int, ...] = TEAMS, **kwargs) -> list[dict]:
+    return [evaluate_teams(stream, k, **kwargs) for k in teams]
