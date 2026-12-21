@@ -48,6 +48,10 @@ def test_build_dataset_features_and_exclusions():
     data = im.build_dataset(events, oni)
     assert data.event_ids == ["CO-x-000001", "CO-x-000003", "CO-x-000004"]  # no wildfire
     assert data.y.tolist() == [1, 0, 0]
+    assert data.people.tolist() == [500, 0, 0]
+    assert (data.days[1] - data.days[0]) == 55  # 10 January to 6 March
+    part = data.subset(np.array([False, True, True]))
+    assert part.people.tolist() == [0, 0] and part.days.tolist() == data.days[1:].tolist()
     names = data.feature_names
     row = dict(zip(names, data.x[1], strict=True))
     assert row["hazard=storm"] == 1 and row["region=Pacific"] == 1

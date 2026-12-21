@@ -46,6 +46,8 @@ class Dataset:
     hazards: list[str]
     event_ids: list[str]
     feature_names: list[str]
+    days: np.ndarray  # report date as a proleptic Gregorian ordinal
+    people: np.ndarray  # people affected, known only later (0 when not recorded)
     groups: dict[str, list[int]] = field(default_factory=dict)  # feature group -> columns
 
     def subset(self, mask: np.ndarray) -> Dataset:
@@ -57,6 +59,8 @@ class Dataset:
             hazards=[self.hazards[i] for i in index],
             event_ids=[self.event_ids[i] for i in index],
             feature_names=self.feature_names,
+            days=self.days[index],
+            people=self.people[index],
             groups=self.groups,
         )
 
@@ -162,6 +166,8 @@ def build_dataset(events: Iterable[Event], oni: dict[tuple[int, int], float]) ->
         hazards=[e.hazard for e in rows],
         event_ids=[e.event_id for e in rows],
         feature_names=names,
+        days=np.array([_ordinal(e.start_date) for e in rows], dtype=int),
+        people=np.array([e.people_affected or 0 for e in rows], dtype=float),
         groups=groups,
     )
 
