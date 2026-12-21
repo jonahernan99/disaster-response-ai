@@ -94,6 +94,33 @@ def cmd_impact(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_relief(args: argparse.Namespace) -> int:
+    from disasterai.enso import read_oni
+    from disasterai.events import read_events
+    from disasterai.ml.impact import build_dataset
+    from disasterai.ml.relief import evaluate, forward_scores
+    from disasterai.ml.relief_report import write_report
+
+    stream = forward_scores(build_dataset(read_events(args.events), read_oni(args.oni)))
+    settings = {
+        "orderings": args.orderings,
+        "episodes": args.episodes,
+        "seeds": args.seeds,
+        "free_cap": args.free_cap,
+    }
+    evaluations = evaluate(stream, teams=tuple(args.teams), **settings)
+    path = write_report(evaluations, settings, args.out)
+    for row in evaluations:
+        reached = {name: f"{v['severe_reached']:.0f}" for name, v in row["test"].items()}
+        print(
+            f"{row['teams']:>3} teams: first come {reached['first come, first served']}, "
+            f"triage threshold {reached['triage threshold']}, "
+            f"Q-learning {reached['Q-learning']}, hindsight {reached['hindsight']} severe events"
+        )
+    print(f"report: {path}")
+    return 0
+
+
 def _dsn(args: argparse.Namespace) -> str:
     import os
 
@@ -274,6 +301,29 @@ def build_parser() -> argparse.ArgumentParser:
     impact.add_argument("--out", type=Path, default=Path("reports/impact"), help="report folder")
     impact.add_argument("--draws", type=int, default=1000, help="bootstrap draws")
     impact.set_defaults(func=cmd_impact)
+
+    relief = commands.add_parser(
+        "relief", help="relief-team simulator: rules against Q-learning (module 3)"
+    )
+    relief.add_argument(
+        "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+    )
+    relief.add_argument(
+        "--oni", type=Path, default=DEFAULT_RAW / "oni.ascii.txt", help="NOAA ONI file"
+    )
+    relief.add_argument("--out", type=Path, default=Path("reports/relief"), help="report folder")
+    relief.add_argument(
+        "--teams", type=int, nargs="+", default=[2, 4, 8, 16], help="numbers of teams to compare"
+    )
+    relief.add_argument(
+        "--orderings", type=int, default=200, help="random orders of each day's reports"
+    )
+    relief.add_argument("--episodes", type=int, default=5000, help="Q-learning episodes")
+    relief.add_argument("--seeds", type=int, default=3, help="Q-learning seeds")
+    relief.add_argument(
+        "--free-cap", type=int, default=4, help="merge states with this many free teams or more"
+    )
+    relief.set_defaults(func=cmd_relief)
 
     db = commands.add_parser("db", help="PostgreSQL + PostGIS store (module 2)")
     db_commands = db.add_subparsers(dest="db_command", metavar="db_command", required=True)

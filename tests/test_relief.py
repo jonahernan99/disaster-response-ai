@@ -187,3 +187,42 @@ def test_evaluate_teams_needs_severe_events_in_every_period():
     s.severe = s.severe & (s.years != 2025)
     with pytest.raises(ValueError, match="test years hold no severe events"):
         rl.evaluate_teams(s, teams=2, orderings=2, episodes=10, seeds=1, gammas=(0.9,))
+
+
+def test_report_and_cli(tmp_path, capsys):
+    import json
+
+    from disasterai.cli import main
+    from disasterai.events import write_events
+
+    events_csv = tmp_path / "events.csv"
+    write_events(synthetic_events(), events_csv)
+    oni = tmp_path / "oni.ascii.txt"
+    oni.write_text(" SEAS  YR   TOTAL   ANOM\n  DJF 2019  26.00   0.50\n", encoding="utf-8")
+    out = tmp_path / "relief"
+    args = ["relief", "--events", str(events_csv), "--oni", str(oni), "--out", str(out)]
+    assert (
+        main([*args, "--teams", "1", "3", "--orderings", "4", "--episodes", "50", "--seeds", "1"])
+        == 0
+    )
+    printed = capsys.readouterr().out
+    assert "  1 teams: first come" in printed and "report:" in printed
+
+    readme = (out / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# Module 3: where should a few response teams go?")
+    assert "## Test year 2025: severe events reached" in readme
+    assert "**The risk score matters most when teams are scarce.**" in readme
+    assert "states with 4 or more free teams merged" in readme
+    res = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert [r["teams"] for r in res["by_teams"]] == [1, 3]
+    assert res["settings"] == {"orderings": 4, "episodes": 50, "seeds": 1, "free_cap": 4}
+    for name in ("policies", "policy_map", "learning"):
+        assert (out / "figures" / f"{name}.png").stat().st_size > 10_000
+
+
+def test_cut_of_a_bucket():
+    from disasterai.ml.relief_report import _cut, _teams_list
+
+    edges = [0.1, 0.2, 0.3]
+    assert [_cut(b, edges) for b in range(5)] == [0.0, 0.1, 0.2, 0.3, 1.0]
+    assert _teams_list([2]) == "2" and _teams_list([2, 4, 8]) == "2, 4 and 8"
