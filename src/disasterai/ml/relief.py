@@ -311,6 +311,7 @@ def q_learn(
 
 POLICIES = ("first come, first served", "hazard-rate threshold", "triage threshold", "Q-learning")
 GAMMAS = (0.8, 0.9, 0.95)
+FREE_CAP = 4  # chosen on 2024: merging 4+ free teams helped with 8 and 16 teams, same below
 
 
 def _interval(values: np.ndarray) -> list[float]:
@@ -324,7 +325,7 @@ def evaluate_teams(
     episodes: int = 5000,
     seeds: int = 3,
     gammas: tuple[float, ...] = GAMMAS,
-    free_cap: int | None = None,
+    free_cap: int | None = FREE_CAP,
     seed: int = 0,
 ) -> dict:
     """The protocol of the triage model, for one number of teams: tune on 2020-2023 and choose
