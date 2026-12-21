@@ -1,0 +1,637 @@
+{
+  "severe_people": 100,
+  "severe_days": 3,
+  "minor_days": 1,
+  "years": {
+    "training": [
+      2020,
+      2023
+    ],
+    "validation": 2024,
+    "test": 2025
+  },
+  "settings": {
+    "orderings": 200,
+    "episodes": 5000,
+    "seeds": 3,
+    "free_cap": 4
+  },
+  "by_teams": [
+    {
+      "teams": 2,
+      "severe_events": 573,
+      "reports": 3527,
+      "gamma": 0.9,
+      "validation": {
+        "triage threshold": 106.7,
+        "first come, first served": 83.15,
+        "Q-learning by discount": {
+          "0.8": 110.26666666666667,
+          "0.9": 112.7,
+          "0.95": 111.3
+        }
+      },
+      "cuts": {
+        "triage threshold": 0.18812260125805422,
+        "hazard-rate threshold": 0.07370786516853933
+      },
+      "test": {
+        "first come, first served": {
+          "severe_reached": 84.66,
+          "share_of_severe": 0.14774869109947644,
+          "share_of_hindsight": 0.45516129032258057,
+          "people_reached": 157916.585
+        },
+        "hazard-rate threshold": {
+          "severe_reached": 118.44,
+          "share_of_severe": 0.20670157068062828,
+          "share_of_hindsight": 0.6367741935483872,
+          "people_reached": 220405.98
+        },
+        "triage threshold": {
+          "severe_reached": 127.61,
+          "share_of_severe": 0.22270506108202442,
+          "share_of_hindsight": 0.6860752688172045,
+          "people_reached": 192515.625
+        },
+        "Q-learning": {
+          "severe_reached": 130.34666666666666,
+          "share_of_severe": 0.22748109365910413,
+          "share_of_hindsight": 0.7007885304659499,
+          "people_reached": 244694.19666666668
+        },
+        "hindsight": {
+          "severe_reached": 186.0,
+          "share_of_severe": 0.32460732984293195,
+          "share_of_hindsight": 1.0,
+          "people_reached": 338874.21
+        }
+      },
+      "q_seed_range": [
+        126.785,
+        133.515
+      ],
+      "differences": {
+        "Q-learning - triage threshold": [
+          -2.36,
+          7.67
+        ],
+        "triage threshold - first come, first served": [
+          31.0,
+          54.03
+        ],
+        "triage threshold - hazard-rate threshold": [
+          1.0,
+          18.0
+        ]
+      },
+      "curve": [
+        [
+          500,
+          107.33333333333333
+        ],
+        [
+          1000,
+          109.2
+        ],
+        [
+          1500,
+          109.53333333333335
+        ],
+        [
+          2000,
+          110.46666666666665
+        ],
+        [
+          2500,
+          110.46666666666665
+        ],
+        [
+          3000,
+          110.93333333333332
+        ],
+        [
+          3500,
+          111.13333333333333
+        ],
+        [
+          4000,
+          111.13333333333333
+        ],
+        [
+          4500,
+          110.26666666666667
+        ],
+        [
+          5000,
+          110.86666666666667
+        ]
+      ],
+      "lowest_sent": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          8
+        ]
+      ],
+      "edges": [
+        0.027851264563294023,
+        0.03666094393907383,
+        0.045715450596165885,
+        0.06410075394377526,
+        0.10806616336945447,
+        0.1432092401789597,
+        0.18812260125805422,
+        0.25897179669297316,
+        0.35686169423988423
+      ]
+    },
+    {
+      "teams": 4,
+      "severe_events": 573,
+      "reports": 3527,
+      "gamma": 0.9,
+      "validation": {
+        "triage threshold": 190.0,
+        "first come, first served": 162.5,
+        "Q-learning by discount": {
+          "0.8": 201.36666666666667,
+          "0.9": 201.9,
+          "0.95": 197.41666666666666
+        }
+      },
+      "cuts": {
+        "triage threshold": 0.1286330105198919,
+        "hazard-rate threshold": 0.07370786516853933
+      },
+      "test": {
+        "first come, first served": {
+          "severe_reached": 163.005,
+          "share_of_severe": 0.2844764397905759,
+          "share_of_hindsight": 0.5093906250000001,
+          "people_reached": 291372.645
+        },
+        "hazard-rate threshold": {
+          "severe_reached": 220.695,
+          "share_of_severe": 0.38515706806282723,
+          "share_of_hindsight": 0.6896718749999999,
+          "people_reached": 405621.115
+        },
+        "triage threshold": {
+          "severe_reached": 225.79,
+          "share_of_severe": 0.3940488656195462,
+          "share_of_hindsight": 0.70559375,
+          "people_reached": 394364.735
+        },
+        "Q-learning": {
+          "severe_reached": 227.37,
+          "share_of_severe": 0.3968062827225131,
+          "share_of_hindsight": 0.71053125,
+          "people_reached": 414931.4283333333
+        },
+        "hindsight": {
+          "severe_reached": 320.0,
+          "share_of_severe": 0.5584642233856894,
+          "share_of_hindsight": 1.0,
+          "people_reached": 548562.38
+        }
+      },
+      "q_seed_range": [
+        223.745,
+        230.695
+      ],
+      "differences": {
+        "Q-learning - triage threshold": [
+          -4.68,
+          7.67
+        ],
+        "triage threshold - first come, first served": [
+          52.0,
+          76.0
+        ],
+        "triage threshold - hazard-rate threshold": [
+          -3.0,
+          14.0
+        ]
+      },
+      "curve": [
+        [
+          500,
+          197.73333333333335
+        ],
+        [
+          1000,
+          196.66666666666666
+        ],
+        [
+          1500,
+          196.73333333333332
+        ],
+        [
+          2000,
+          198.73333333333332
+        ],
+        [
+          2500,
+          199.33333333333334
+        ],
+        [
+          3000,
+          200.46666666666667
+        ],
+        [
+          3500,
+          200.66666666666666
+        ],
+        [
+          4000,
+          200.73333333333335
+        ],
+        [
+          4500,
+          201.73333333333335
+        ],
+        [
+          5000,
+          201.73333333333335
+        ]
+      ],
+      "lowest_sent": [
+        [
+          6,
+          7
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "edges": [
+        0.027851264563294023,
+        0.03666094393907383,
+        0.045715450596165885,
+        0.06410075394377526,
+        0.10806616336945447,
+        0.1432092401789597,
+        0.18812260125805422,
+        0.25897179669297316,
+        0.35686169423988423
+      ]
+    },
+    {
+      "teams": 8,
+      "severe_events": 573,
+      "reports": 3527,
+      "gamma": 0.8,
+      "validation": {
+        "triage threshold": 301.75,
+        "first come, first served": 295.45,
+        "Q-learning by discount": {
+          "0.8": 330.58333333333337,
+          "0.9": 324.8833333333334,
+          "0.95": 321.9166666666667
+        }
+      },
+      "cuts": {
+        "triage threshold": 0.08661514238431102,
+        "hazard-rate threshold": 0.07370786516853933
+      },
+      "test": {
+        "first come, first served": {
+          "severe_reached": 293.405,
+          "share_of_severe": 0.5120506108202443,
+          "share_of_hindsight": 0.6505654101995566,
+          "people_reached": 506799.645
+        },
+        "hazard-rate threshold": {
+          "severe_reached": 358.075,
+          "share_of_severe": 0.624912739965096,
+          "share_of_hindsight": 0.7939578713968958,
+          "people_reached": 643123.805
+        },
+        "triage threshold": {
+          "severe_reached": 359.54,
+          "share_of_severe": 0.6274694589877836,
+          "share_of_hindsight": 0.7972062084257207,
+          "people_reached": 624879.87
+        },
+        "Q-learning": {
+          "severe_reached": 366.0616666666667,
+          "share_of_severe": 0.6388510762070972,
+          "share_of_hindsight": 0.8116666666666665,
+          "people_reached": 654020.8733333333
+        },
+        "hindsight": {
+          "severe_reached": 451.0,
+          "share_of_severe": 0.787085514834206,
+          "share_of_hindsight": 1.0,
+          "people_reached": 746046.36
+        }
+      },
+      "q_seed_range": [
+        365.205,
+        366.99
+      ],
+      "differences": {
+        "Q-learning - triage threshold": [
+          -0.35,
+          13.01
+        ],
+        "triage threshold - first come, first served": [
+          53.0,
+          79.03
+        ],
+        "triage threshold - hazard-rate threshold": [
+          -3.02,
+          5.0
+        ]
+      },
+      "curve": [
+        [
+          500,
+          326.4666666666667
+        ],
+        [
+          1000,
+          325.53333333333336
+        ],
+        [
+          1500,
+          327.59999999999997
+        ],
+        [
+          2000,
+          328.46666666666664
+        ],
+        [
+          2500,
+          327.73333333333335
+        ],
+        [
+          3000,
+          326.2
+        ],
+        [
+          3500,
+          327.3333333333333
+        ],
+        [
+          4000,
+          327.3333333333333
+        ],
+        [
+          4500,
+          327.93333333333334
+        ],
+        [
+          5000,
+          328.2
+        ]
+      ],
+      "lowest_sent": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          7
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "edges": [
+        0.027851264563294023,
+        0.03666094393907383,
+        0.045715450596165885,
+        0.06410075394377526,
+        0.10806616336945447,
+        0.1432092401789597,
+        0.18812260125805422,
+        0.25897179669297316,
+        0.35686169423988423
+      ]
+    },
+    {
+      "teams": 16,
+      "severe_events": 573,
+      "reports": 3527,
+      "gamma": 0.8,
+      "validation": {
+        "triage threshold": 456.6,
+        "first come, first served": 439.5,
+        "Q-learning by discount": {
+          "0.8": 456.25,
+          "0.9": 450.1000000000001,
+          "0.95": 444.8666666666666
+        }
+      },
+      "cuts": {
+        "triage threshold": 0.06410075394377526,
+        "hazard-rate threshold": 0.07370786516853933
+      },
+      "test": {
+        "first come, first served": {
+          "severe_reached": 445.94,
+          "share_of_severe": 0.7782547993019198,
+          "share_of_hindsight": 0.8445833333333335,
+          "people_reached": 755098.035
+        },
+        "hazard-rate threshold": {
+          "severe_reached": 454.425,
+          "share_of_severe": 0.7930628272251309,
+          "share_of_hindsight": 0.860653409090909,
+          "people_reached": 812674.19
+        },
+        "triage threshold": {
+          "severe_reached": 462.04,
+          "share_of_severe": 0.8063525305410123,
+          "share_of_hindsight": 0.8750757575757575,
+          "people_reached": 811344.845
+        },
+        "Q-learning": {
+          "severe_reached": 467.11666666666673,
+          "share_of_severe": 0.8152123327515999,
+          "share_of_hindsight": 0.8846906565656566,
+          "people_reached": 815564.575
+        },
+        "hindsight": {
+          "severe_reached": 528.0,
+          "share_of_severe": 0.9214659685863874,
+          "share_of_hindsight": 1.0,
+          "people_reached": 867740.695
+        }
+      },
+      "q_seed_range": [
+        466.025,
+        468.685
+      ],
+      "differences": {
+        "Q-learning - triage threshold": [
+          1.98,
+          8.34
+        ],
+        "triage threshold - first come, first served": [
+          7.0,
+          24.03
+        ],
+        "triage threshold - hazard-rate threshold": [
+          5.0,
+          10.0
+        ]
+      },
+      "curve": [
+        [
+          500,
+          452.06666666666666
+        ],
+        [
+          1000,
+          453.40000000000003
+        ],
+        [
+          1500,
+          454.4666666666667
+        ],
+        [
+          2000,
+          455.1333333333334
+        ],
+        [
+          2500,
+          456.59999999999997
+        ],
+        [
+          3000,
+          455.59999999999997
+        ],
+        [
+          3500,
+          456.8
+        ],
+        [
+          4000,
+          457.2
+        ],
+        [
+          4500,
+          456.8666666666666
+        ],
+        [
+          5000,
+          457.5333333333333
+        ]
+      ],
+      "lowest_sent": [
+        [
+          8,
+          7
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          4
+        ]
+      ],
+      "edges": [
+        0.027851264563294023,
+        0.03666094393907383,
+        0.045715450596165885,
+        0.06410075394377526,
+        0.10806616336945447,
+        0.1432092401789597,
+        0.18812260125805422,
+        0.25897179669297316,
+        0.35686169423988423
+      ]
+    }
+  ]
+}
