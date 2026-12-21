@@ -95,3 +95,59 @@ def test_forward_scores_need_earlier_severe_events():
     data = im.build_dataset(events, oni={})
     with pytest.raises(ValueError, match="no severe events before 2020"):
         rl.forward_scores(data, model="logistic regression")
+
+
+def test_q_update_discounts_by_days_between_decisions():
+    learner = rl.QLearner(teams=2, edges=[0.5], gamma=0.5)
+    high, low = (1, 0.9, False), (2, 0.1, True)
+    learner._q[learner._base(low) + 1] = 4.0  # sending at 'low' is worth 4
+    learner.update(high, True, 1, low, days=2)  # first visit: step size 1
+    assert learner.q[1, 1, 0, 1] == pytest.approx(1 + 0.5**2 * 4)
+    learner.update(high, True, 0, None, days=0)  # second visit: step 2**-0.7 toward 0
+    assert learner.q[1, 1, 0, 1] == pytest.approx(2 * (1 - 2**-0.7))
+    assert learner.q.shape == (3, 2, 2, 2)
+
+
+def test_q_learner_ties_send_and_greedy_follows_values():
+    learner = rl.QLearner(teams=1, edges=[0.5], epsilon=0.0)
+    state = (1, 0.2, False)
+    assert learner(state) is True  # untrained: first come, first served
+    learner._q[learner._base(state)] = 0.3  # waiting is worth more
+    assert learner(state) is False
+    assert learner.lowest_sent().tolist() == [[1, 0]]  # dry: only the high bucket; rainy: all
+
+
+def scarce_stream(years, seed=0):
+    rng = np.random.default_rng(seed)
+    days = np.repeat(np.arange(365 * len(years)), 4)
+    severe = rng.random(len(days)) < 0.25
+    scores = np.clip(np.where(severe, 0.65, 0.35) + rng.normal(0, 0.15, len(days)), 0, 1)
+    s = stream(days, severe, scores)
+    s.years = np.array(years)[days // 365]
+    return s
+
+
+def test_q_learning_learns_to_keep_scarce_teams_for_likely_severe_reports():
+    s = scarce_stream([2020, 2021, 2022])
+    train, valid = s.years_in(range(2020, 2022)), s.year(2022)
+    checks = []
+    learner, curve = rl.q_learn(
+        train,
+        teams=2,
+        episodes=400,
+        seed=1,
+        check=lambda q: (
+            checks.append(1) or rl.mean_reached(valid, 2, q, rl.orders(valid, 1, 0), rl.TRIAGE)
+        ),
+        check_every=100,
+    )
+    assert [e for e, _ in curve] == [100, 200, 300, 400] and len(checks) == 4
+    assert learner.exploring is False
+    replays = rl.orders(valid, 3, 5)
+    first = rl.mean_reached(valid, 2, rl.first_come, replays, rl.TRIAGE)
+    learned = rl.mean_reached(valid, 2, learner, replays, rl.TRIAGE)
+    assert learned > 1.2 * first
+    # Dry season only (the stream has no rainy days, so rainy states keep the default).
+    # With one free team it waits for scores at least as high as with two.
+    one_free, two_free = learner.lowest_sent()[:, 0]
+    assert one_free >= two_free >= 3

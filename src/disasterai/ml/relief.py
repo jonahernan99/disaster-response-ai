@@ -24,7 +24,9 @@ averaged over many such orders.
 
 from __future__ import annotations
 
+import bisect
 import heapq
+import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -134,26 +136,28 @@ def run(
     reached = sent = 0
     people = 0.0
     previous = None
-    scores, days = stream.scores[score], stream.days
-    for i in order:
-        day = int(days[i])
+    # Plain lists: indexing them is much faster than indexing arrays one item at a time.
+    scores, days = stream.scores[score].tolist(), stream.days.tolist()
+    rainy, severity, affected = stream.rainy.tolist(), stream.severe.tolist(), stream.people
+    for i in order.tolist():
+        day = days[i]
         while busy and busy[0] <= day:
             heapq.heappop(busy)
         free = teams - len(busy)
         if free == 0:
             continue
-        state = (free, float(scores[i]), bool(stream.rainy[i]))
+        state = (free, scores[i], rainy[i])
         if learner is not None and previous is not None:
             learner.update(*previous[:3], state, day - previous[3])
         send = policy(state)
         reward = 0
         if send:
             sent += 1
-            severe = bool(stream.severe[i])
+            severe = severity[i]
             heapq.heappush(busy, day + (severe_days if severe else minor_days))
             if severe:
                 reached += 1
-                people += float(stream.people[i])
+                people += float(affected[i])
                 reward = 1
         previous = (state, send, reward, day)
     if learner is not None and previous is not None:
@@ -193,3 +197,114 @@ def tune_threshold(
     fixed = orders(stream, replays, seed)
     results = [mean_reached(stream, teams, Threshold(c), fixed, score) for c in candidates]
     return candidates[int(np.argmax(results))]
+
+
+class QLearner:
+    """Tabular Q-learning over (free teams, score bucket, rainy season) x (wait, send).
+
+    Score buckets are the deciles of the training scores. With ``free_cap``, states with
+    that many free teams or more share one row of the table. Decisions on the same day are not
+    discounted; between days the discount is ``gamma`` per day, so a free team is worth what
+    it can reach in the next week or two. The step size of a state-action pair shrinks with
+    its visits, and ties go to sending (first come, first served until learned otherwise).
+    The table is a flat list while learning, which is several times faster than an array.
+    """
+
+    def __init__(
+        self,
+        teams: int,
+        edges: list[float],
+        gamma: float = 0.9,
+        epsilon: float = 0.1,
+        seed: int = 0,
+        free_cap: int | None = None,
+    ):
+        self.teams, self.edges, self.gamma, self.epsilon = teams, list(edges), gamma, epsilon
+        self.free_cap = free_cap or teams
+        self.buckets = len(self.edges) + 1
+        size = (teams + 1) * self.buckets * 2 * 2
+        self._q, self._visits = [0.0] * size, [0] * size
+        self.rng = random.Random(seed)
+        self.exploring = True
+
+    @classmethod
+    def for_scores(cls, teams: int, scores: np.ndarray, **kwargs) -> QLearner:
+        return cls(teams, np.percentile(scores, range(10, 100, 10)).tolist(), **kwargs)
+
+    def _base(self, state: State) -> int:
+        """Index of the state's 'wait' entry; 'send' is the next one."""
+        free, score, rainy = state
+        free = min(free, self.free_cap)
+        bucket = bisect.bisect_right(self.edges, score)
+        return ((free * self.buckets + bucket) * 2 + int(rainy)) * 2
+
+    @property
+    def q(self) -> np.ndarray:
+        """The table as an array: (free teams, score bucket, rainy, action)."""
+        return np.array(self._q).reshape(self.teams + 1, self.buckets, 2, 2)
+
+    def __call__(self, state: State) -> bool:
+        if self.exploring and self.rng.random() < self.epsilon:
+            return self.rng.random() < 0.5
+        base = self._base(state)
+        return self._q[base + 1] >= self._q[base]
+
+    def update(self, state, action, reward, next_state, days) -> None:
+        index = self._base(state) + int(action)
+        self._visits[index] += 1
+        target = float(reward)
+        if next_state is not None:
+            following = self._base(next_state)
+            target += self.gamma**days * max(self._q[following], self._q[following + 1])
+        self._q[index] += self._visits[index] ** -0.7 * (target - self._q[index])
+
+    def lowest_sent(self) -> np.ndarray:
+        """For each number of free teams (rows, 1..teams) and season (columns: dry, rainy),
+        the lowest score bucket the greedy policy sends a team to (``buckets``: none).
+        Unvisited states keep the default, sending; rows past ``free_cap`` repeat its row."""
+        table = self.q
+        send = table[..., 1] >= table[..., 0]  # (free, bucket, rainy)
+        lowest = np.full((self.teams, 2), self.buckets)
+        for free in range(1, self.teams + 1):
+            for rainy in (0, 1):
+                sent = np.flatnonzero(send[min(free, self.free_cap), :, rainy])
+                if len(sent):
+                    lowest[free - 1, rainy] = sent.min()
+        return lowest
+
+
+def window(stream: Stream, start_day: int, days: int) -> Stream:
+    return stream.subset((stream.days >= start_day) & (stream.days < start_day + days))
+
+
+def q_learn(
+    train: Stream,
+    teams: int,
+    episodes: int = 3000,
+    episode_days: int = 60,
+    gamma: float = 0.9,
+    epsilon: float = 0.1,
+    seed: int = 0,
+    free_cap: int | None = None,
+    check: Callable[[QLearner], float] | None = None,
+    check_every: int = 250,
+) -> tuple[QLearner, list[tuple[int, float]]]:
+    """Learn on windows of ``episode_days`` drawn at random from the training reports.
+    ``check`` scores the greedy policy every ``check_every`` episodes (a learning curve)."""
+    learner = QLearner.for_scores(
+        teams, train.scores[TRIAGE], gamma=gamma, epsilon=epsilon, seed=seed, free_cap=free_cap
+    )
+    rng = np.random.default_rng(seed)
+    first, last = int(train.days.min()), int(train.days.max()) - episode_days + 1
+    starts = np.unique(train.days[train.days <= last])  # windows begin on a reported day
+    curve = []
+    for episode in range(1, episodes + 1):
+        part = window(train, int(rng.choice(starts)) if len(starts) else first, episode_days)
+        run(part, teams, learner, replay_order(part, rng), learner=learner)
+        if check is not None and episode % check_every == 0:
+            learner.exploring = False
+            curve.append((episode, check(learner)))
+            learner.exploring = True
+    learner.exploring = False
+    return learner, curve
+
