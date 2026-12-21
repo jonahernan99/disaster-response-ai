@@ -271,7 +271,7 @@ discount of Q-learning was chosen on 2024.
 | Hindsight (knows which reports are severe) | 186 | 320 | 451 | 528 |
 
 A risk score matters most when teams are scarce (+51% over first come with 2 teams), and most
-of that gain comes from skipping hazards that are rarely severe. Q-learning adds 1-2% over a
+of that gain comes from skipping hazards that are rarely severe. Q-learning adds 0.7-2.1% over a
 well-tuned threshold, clear only with 16 teams; it had looked better on 2024, where its
 discount was chosen. The gap to hindsight is the score's, not the dispatch rule's.
 

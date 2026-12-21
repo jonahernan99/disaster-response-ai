@@ -2,6 +2,29 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-21
+
+Module 3 (Machine Learning), second part: reinforcement learning. Module 3 is done.
+
+### Added
+
+- `ml.relief`: a relief-team simulator replaying Colombian reports day by day (random order
+  within a day); teams are busy three days at a severe event and one at a minor one. Scores
+  are forward-chained (each year scored by models fitted on earlier years only). Policies:
+  first come, first served; thresholds on the per-hazard rate and on the triage score; tabular
+  Q-learning over free teams, score decile and season with a daily discount; and hindsight as
+  the upper bound.
+- Evaluation with the triage model's protocol: tuned on 2020-2023, discount chosen on 2024,
+  tuned again on 2020-2024 and tested once on 2025, every policy on the same 200 report
+  orders; paired differences and the spread of Q-learning seeds.
+- `ml.relief_report` and `disasterai relief`: policies by number of teams, the learned rule,
+  learning curves and a README whose findings are generated from the numbers;
+  `reports/relief/` committed.
+
+### Changed
+
+- The triage dataset keeps each report's date and people affected (not as features).
+
 ## [0.5.0] - 2026-12-19
 
 Module 3 (Machine Learning), first part: unsupervised profiles and a supervised triage model.
