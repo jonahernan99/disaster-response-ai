@@ -104,6 +104,14 @@ def policies(res: dict, path: Path) -> Path:
             markeredgewidth=1.5,
             zorder=3 if name == Q else 2,
         )
+    right.annotate(
+        "first come, first served",
+        (teams[0], 0),
+        xytext=(0, 5),
+        textcoords="offset points",
+        fontsize=8,
+        color=TEXT_2,
+    )
     right.grid(axis="y", color=GRID, linewidth=0.8)
     right.set_ylabel("severe events reached minus first come", fontsize=9, color=TEXT_2)
     right.set_title(
@@ -134,6 +142,8 @@ def policy_map(res: dict, path: Path) -> Path:
     from disasterai.analytics.figures import BLUE, ORANGE, TEXT, TEXT_2, _save, _style, plt
 
     rows = res["by_teams"]
+    highest = max(max(_cut(b, r["edges"]) for pair in r["lowest_sent"] for b in pair) for r in rows)
+    top = min(1.02, max(highest, max(r["cuts"][TRIAGE_CUT] for r in rows)) + 0.08)
     fig, axes = plt.subplots(1, len(rows), figsize=(3.2 * len(rows), 3.8), sharey=True)
     axes = list(axes) if len(rows) > 1 else [axes]
     for ax, row in zip(axes, rows, strict=True):
@@ -146,7 +156,7 @@ def policy_map(res: dict, path: Path) -> Path:
         ax.set_title(f"{row['teams']} teams", loc="left", fontsize=10, color=TEXT)
         ax.set_xlabel("free teams", fontsize=9, color=TEXT_2)
         ax.set_xticks(free if row["teams"] <= 8 else free[::3])
-        ax.set_ylim(0, 1.02)
+        ax.set_ylim(0, top)
     axes[0].set_ylabel("lowest triage score sent a team", fontsize=9, color=TEXT_2)
     axes[0].legend(loc="upper right", frameon=False, fontsize=8.5, labelcolor=TEXT)
     axes[0].annotate(
@@ -158,7 +168,8 @@ def policy_map(res: dict, path: Path) -> Path:
         color=TEXT_2,
     )
     fig.suptitle(
-        "What Q-learning learned: send a team only above this score (1 = never)",
+        "What Q-learning learned: send a team only at or above this triage score"
+        + (" (1: never)" if highest >= 1 else ""),
         x=0.01,
         ha="left",
         fontsize=10,
@@ -328,49 +339,97 @@ def markdown(res: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _gain(row: dict, a: str, b: str) -> float:
+    return row["test"][a]["severe_reached"] - row["test"][b]["severe_reached"]
+
+
+def _mean_cut(row: dict, free: int) -> float:
+    """The learned cut with ``free`` free teams, averaged over the two seasons."""
+    return sum(_cut(b, row["edges"]) for b in row["lowest_sent"][free - 1]) / 2
+
+
 def _findings(rows: list[dict]) -> list[str]:
     """Sentences generated from the numbers, so the text follows the results."""
-    out = []
     scarce, ample = rows[0], rows[-1]
+    relative = _gain(scarce, TRIAGE_CUT, FIRST_COME) / scarce["test"][FIRST_COME]["severe_reached"]
+    out = [
+        f"**A risk score matters most when teams are scarce.** With {scarce['teams']} teams the "
+        f"triage threshold reaches {_gain(scarce, TRIAGE_CUT, FIRST_COME):+.0f} severe events "
+        f"over first come ({relative:+.0%}); with {ample['teams']} the difference is "
+        f"{_gain(ample, TRIAGE_CUT, FIRST_COME):+.0f}, because there is a team for nearly "
+        "every report.",
+    ]
 
-    def gain(row, a, b):
-        return row["test"][a]["severe_reached"] - row["test"][b]["severe_reached"]
+    shares = [
+        _gain(r, HAZARD_CUT, FIRST_COME) / _gain(r, TRIAGE_CUT, FIRST_COME)
+        for r in rows
+        if _gain(r, TRIAGE_CUT, FIRST_COME) > 0
+    ]
+    if shares and min(shares) >= 0.5:
+        out += [
+            "",
+            "**Most of that gain needs no model.** Skipping the hazards that are rarely severe "
+            f"(the per-hazard threshold) already gets {min(shares):.0%} to {max(shares):.0%} of "
+            "the triage threshold's gain over first come; the triage model adds the rest with the "
+            "place, region and history of each report.",
+        ]
 
-    relative = gain(scarce, TRIAGE_CUT, FIRST_COME) / scarce["test"][FIRST_COME]["severe_reached"]
-
-    out.append(
-        f"**The risk score matters most when teams are scarce.** With {scarce['teams']} teams "
-        f"the triage threshold reaches {gain(scarce, TRIAGE_CUT, FIRST_COME):+.0f} severe "
-        f"events over first come ({relative:+.0%}); "
-        f"with {ample['teams']} the difference is {gain(ample, TRIAGE_CUT, FIRST_COME):+.0f}, "
-        "because there is a team for nearly every report."
-    )
-    better = [r["teams"] for r in rows if r["differences"]["Q-learning - triage threshold"][0] > 0]
-    worse = [r["teams"] for r in rows if r["differences"]["Q-learning - triage threshold"][1] < 0]
-    q_text = (
-        "**Q-learning against the fixed threshold.** "
-        + (
-            f"Q-learning reaches more severe events in every order with {_teams_list(better)} teams"
-            if better
-            else "Q-learning is never ahead in every order"
-        )
-        + (f"; it reaches fewer with {_teams_list(worse)}" if worse else "")
-        + ". Its edge is that the rule can depend on how many teams are free: it waits for "
-        "higher scores when one team is left and sends more readily when several are idle, "
-        "which a single cut cannot do."
-    )
-    out += ["", q_text]
-    gap = scarce["test"][TRIAGE_CUT]["share_of_hindsight"]
-    q_gap = scarce["test"][Q]["share_of_hindsight"]
+    key = "Q-learning - triage threshold"
+    ahead = [r["teams"] for r in rows if r["differences"][key][0] > 0]
+    behind = [r["teams"] for r in rows if r["differences"][key][1] < 0]
+    unclear = [r["teams"] for r in rows if r["teams"] not in ahead + behind]
+    parts = []
+    if ahead:
+        parts.append(f"ahead in every order with {_teams_list(ahead)} teams")
+    if unclear:
+        parts.append(f"within the order-to-order spread with {_teams_list(unclear)}")
+    if behind:
+        parts.append(f"behind in every order with {_teams_list(behind)}")
+    gains = [_gain(r, Q, TRIAGE_CUT) / r["test"][TRIAGE_CUT]["severe_reached"] for r in rows]
+    valid = [
+        r["validation"]["Q-learning by discount"][_key(r)] / r["validation"][TRIAGE_CUT] - 1
+        for r in rows
+    ]
     out += [
         "",
-        f"**The model, not the policy, is the main limit.** With {scarce['teams']} teams the "
-        f"best policy reaches {max(gap, q_gap):.0%} of what hindsight reaches. The rest is lost "
-        "to the risk score: the triage model ranks reports well but far from perfectly "
-        "([triage report](../impact/README.md)), and no dispatch rule can recover what the "
-        "score does not see.",
+        "**Q-learning against the fixed threshold: a small edge at most.** On the test year "
+        f"Q-learning is {'; '.join(parts)}: {min(gains):+.1%} to {max(gains):+.1%} severe "
+        f"events. On the validation year it had looked better ({min(valid):+.1%} to "
+        f"{max(valid):+.1%}), but that is where its discount was chosen, so those figures are "
+        "optimistic; the test year is the fair comparison.",
+    ]
+
+    leaning = [r["teams"] for r in rows if _mean_cut(r, 1) > _mean_cut(r, r["teams"])]
+    other = [r["teams"] for r in rows if r["teams"] not in leaning]
+    lean = (
+        f"With {_teams_list(leaning)} teams the learned cut is higher when one team is left "
+        "than when all are free, the adjustment a single cut cannot make"
+        if leaning
+        else "The learned cut does not rise when teams run short"
+    )
+    out += [
+        "",
+        f"**What it learned.** {lean}"
+        + (f"; with {_teams_list(other)} it is not" if other and leaning else "")
+        + ". The rule is noisy from season to season (below), a sign that the table has more "
+        "states than the data can pin down.",
+    ]
+
+    best = max(scarce["test"][n]["share_of_hindsight"] for n in POLICIES)
+    out += [
+        "",
+        f"**The risk score, not the dispatch rule, is the main limit.** With {scarce['teams']} "
+        f"teams the best policy reaches {best:.0%} of what hindsight reaches. Hindsight differs "
+        "only in knowing which report is severe, so the rest is lost to the score: the triage "
+        "model ranks reports well but far from perfectly ([triage report](../impact/README.md)).",
     ]
     return out
+
+
+def _key(row: dict):
+    """The chosen discount as stored in the row (a float, or a string after JSON)."""
+    by_discount = row["validation"]["Q-learning by discount"]
+    return row["gamma"] if row["gamma"] in by_discount else str(row["gamma"])
 
 
 def _teams_list(teams: list[int]) -> str:

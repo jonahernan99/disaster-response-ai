@@ -211,8 +211,9 @@ def test_report_and_cli(tmp_path, capsys):
     readme = (out / "README.md").read_text(encoding="utf-8")
     assert readme.startswith("# Module 3: where should a few response teams go?")
     assert "## Test year 2025: severe events reached" in readme
-    assert "**The risk score matters most when teams are scarce.**" in readme
+    assert "**A risk score matters most when teams are scarce.**" in readme
     assert "states with 4 or more free teams merged" in readme
+    assert "**Q-learning against the fixed threshold: a small edge at most.**" in readme
     res = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert [r["teams"] for r in res["by_teams"]] == [1, 3]
     assert res["settings"] == {"orderings": 4, "episodes": 50, "seeds": 1, "free_cap": 4}
