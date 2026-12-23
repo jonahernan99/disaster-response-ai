@@ -36,7 +36,7 @@ disasterai = "disasterai.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-disasterai = ["data/*.csv", "db/*.sql"]
+disasterai = ["data/*.csv", "db/*.sql", "warehouse/*.sql"]
 
 [tool.ruff]
 line-length = 100
