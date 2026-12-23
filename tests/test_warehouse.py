@@ -1,0 +1,132 @@
+"""The star schema. Needs DISASTERAI_TEST_DSN; skipped otherwise (CI provides it)."""
+
+import dataclasses
+from datetime import date
+
+import pytest
+
+from disasterai.db.load import load_events
+from disasterai.warehouse.build import SEVERE_PEOPLE, build
+
+
+@pytest.fixture
+def loaded(pg, db_events, divipola_path):
+    nowhere = dataclasses.replace(
+        db_events[1],
+        event_id="CO-wwkg-r6te-000003",
+        admin1_code=None,
+        location_method="none",
+        people_affected=0,
+    )
+    load_events(pg, [*db_events, nowhere], divipola_path)
+    return pg
+
+
+def fact(conn, event_id):
+    """The fact of one event joined to its dimensions, as a dict."""
+    cursor = conn.execute(
+        "select f.*, h.hazard, p.level, p.admin1_name, p.admin2_name, p.natural_region, "
+        "p.latitude, s.dataset_id, d.full_date, d.day_name, d.is_weekend, d.colombia_season, "
+        "d.quarter, d.iso_week "
+        "from fact_event f join dim_hazard h using (hazard_key) join dim_place p using "
+        "(place_key) join dim_source s using (source_key) "
+        "join dim_date d on d.date_key = f.start_date_key where f.event_id = %s",
+        (event_id,),
+    )
+    names = [c.name for c in cursor.description]
+    return dict(zip(names, cursor.fetchone(), strict=True))
+
+
+def test_build_loads_one_fact_per_event_with_its_dimensions(loaded):
+    report = build(loaded)
+    assert (report.inserted, report.updated, report.unchanged, report.deleted) == (4, 0, 0, 0)
+    days = (date(2022, 12, 31) - date(2013, 1, 1)).days + 1  # whole years, first to last
+    assert report.dimensions["dim_date"] == days + 1  # and the "not recorded" row
+    assert report.dimensions["dim_hazard"] == 19
+    # One place per country, per department or province and per municipality.
+    places = loaded.execute(
+        "select (select count(*) from country) + (select count(*) from admin1) "
+        "+ (select count(*) from admin2)"
+    ).fetchone()[0]
+    assert report.dimensions["dim_place"] == places == 2 + 46 + 7  # 33 + 13 first-level areas
+
+    medellin = fact(loaded, "CO-wwkg-r6te-000001")
+    assert (medellin["level"], medellin["admin2_name"], medellin["natural_region"]) == (
+        "admin2",
+        "MEDELLÍN",
+        "Andean",
+    )
+    assert medellin["latitude"] == pytest.approx(6.246631)
+    assert medellin["people_affected"] == 120 and medellin["is_severe"] is True
+    assert medellin["end_date_key"] == -1 and medellin["duration_days"] is None
+    # 10 April 2022 was a Sunday in the first rainy season.
+    assert (medellin["day_name"], medellin["is_weekend"], medellin["colombia_season"]) == (
+        "Sunday",
+        True,
+        "rainy",
+    )
+    assert (medellin["quarter"], medellin["iso_week"]) == (2, 14)
+
+    narino = fact(loaded, "CO-wwkg-r6te-000002")
+    assert (narino["level"], narino["natural_region"], narino["admin2_name"]) == (
+        "admin1",
+        "Pacific",
+        None,
+    )
+    assert narino["people_affected"] is None and narino["is_severe"] is None  # not recorded
+
+    calgary = fact(loaded, "CA-cdd-1")
+    assert (calgary["end_date_key"], calgary["duration_days"]) == (20130701, 13)
+    assert calgary["natural_region"] is None and calgary["total_cost"] == 5_000_000
+
+    nowhere = fact(loaded, "CO-wwkg-r6te-000003")
+    assert (nowhere["level"], nowhere["admin1_name"]) == ("country", None)
+    assert nowhere["is_severe"] is False  # a recorded zero is not missing
+
+
+def test_build_again_changes_nothing_and_keeps_keys(loaded, db_events, divipola_path):
+    build(loaded)
+    keys = loaded.execute("select place_key, hazard_key from fact_event order by 1, 2").fetchall()
+    again = build(loaded)
+    assert (again.inserted, again.updated, again.unchanged, again.deleted) == (0, 0, 4, 0)
+    assert (
+        loaded.execute("select place_key, hazard_key from fact_event order by 1, 2").fetchall()
+        == keys
+    )
+
+    changed = dataclasses.replace(db_events[0], people_affected=50)
+    load_events(loaded, [changed, db_events[2]], divipola_path)
+    third = build(loaded)
+    assert (third.inserted, third.updated, third.unchanged, third.deleted) == (0, 1, 1, 2)
+    assert fact(loaded, changed.event_id)["is_severe"] is False
+
+
+def test_enso_reaches_the_date_dimension(loaded):
+    oni = {(2022, m): -1.0 for m in range(1, 13)} | {(2013, m): 0.1 for m in range(1, 13)}
+    report = build(loaded, oni)
+    assert report.dimensions["enso_month"] == 24
+    rows = dict(
+        loaded.execute(
+            "select full_date, enso_phase from dim_date where full_date in "
+            "('2022-04-10', '2013-06-19', '2016-01-01')"
+        ).fetchall()
+    )
+    assert rows == {
+        date(2022, 4, 10): "la_nina",
+        date(2013, 6, 19): "neutral",
+        date(2016, 1, 1): None,
+    }
+    assert loaded.execute("select oni from dim_date where full_date = '2022-04-10'").fetchone() == (
+        pytest.approx(-1.0),
+    )
+
+
+def test_build_needs_events(pg):
+    with pytest.raises(ValueError, match="event table is empty"):
+        build(pg)
+
+
+def test_severe_threshold_matches_the_triage_model():
+    from disasterai.ml.impact import SEVERE_PEOPLE as TRIAGE_SEVERE
+
+    assert SEVERE_PEOPLE == TRIAGE_SEVERE
