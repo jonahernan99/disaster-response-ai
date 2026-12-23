@@ -2,6 +2,27 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-23
+
+Module 4 (Data Warehousing), first part, started ahead of the course: a star schema.
+
+### Added
+
+- `warehouse/warehouse.sql`: `fact_event` (one row per event) with `dim_date` (Colombian
+  season, ENSO phase), `dim_hazard`, `dim_place` (country, department, municipality, natural
+  region) and `dim_source`; surrogate keys, unknown members, null measures kept null.
+- `warehouse.build`: one-transaction load from the normalized store, upserting on natural
+  keys so keys survive reloads; a fact count that does not match the events rolls back.
+- `warehouse.check`: 16 reconciliation checks between the store and the star.
+- `warehouse.export`: CSV files and `relationships.csv` for Power BI, shaped to its model
+  rules; `warehouse.catalog` reads columns and foreign keys from the system catalogs.
+- `warehouse.report` and `disasterai dw build | check | export | report`;
+  `reports/warehouse/` committed.
+
+### Changed
+
+- Colombia's rainy months are defined once, in `colombia.RAINY_MONTHS`.
+
 ## [0.6.0] - 2026-12-21
 
 Module 3 (Machine Learning), second part: reinforcement learning. Module 3 is done.
