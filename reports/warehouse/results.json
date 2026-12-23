@@ -1,0 +1,179 @@
+{
+  "load": {
+    "dimensions": {
+      "dim_date": 46022,
+      "dim_hazard": 19,
+      "dim_place": 1170,
+      "dim_source": 4,
+      "enso_month": 922
+    },
+    "inserted": 49888,
+    "updated": 0,
+    "unchanged": 0,
+    "deleted": 0,
+    "facts": 49888,
+    "seconds": 2.17
+  },
+  "load_again": {
+    "dimensions": {
+      "dim_date": 46022,
+      "dim_hazard": 19,
+      "dim_place": 1170,
+      "dim_source": 4,
+      "enso_month": 922
+    },
+    "inserted": 0,
+    "updated": 0,
+    "unchanged": 49888,
+    "deleted": 0,
+    "facts": 49888,
+    "seconds": 0.66
+  },
+  "reconciliation": [
+    {
+      "name": "events",
+      "passed": true,
+      "summary": "49,888"
+    },
+    {
+      "name": "total people affected",
+      "passed": true,
+      "summary": "6,911,720"
+    },
+    {
+      "name": "total deaths",
+      "passed": true,
+      "summary": "73,234"
+    },
+    {
+      "name": "total homes destroyed",
+      "passed": true,
+      "summary": "31,846"
+    },
+    {
+      "name": "total homes damaged",
+      "passed": true,
+      "summary": "711,094"
+    },
+    {
+      "name": "recorded people affected counts",
+      "passed": true,
+      "summary": "48,399"
+    },
+    {
+      "name": "recorded deaths counts",
+      "passed": true,
+      "summary": "49,726"
+    },
+    {
+      "name": "cost by currency",
+      "passed": true,
+      "summary": "1 group"
+    },
+    {
+      "name": "severe events (100+ people affected)",
+      "passed": true,
+      "summary": "4,243"
+    },
+    {
+      "name": "events without an end date",
+      "passed": true,
+      "summary": "48,400"
+    },
+    {
+      "name": "events without a department or province",
+      "passed": true,
+      "summary": "166"
+    },
+    {
+      "name": "events by hazard",
+      "passed": true,
+      "summary": "19 groups"
+    },
+    {
+      "name": "events by dataset",
+      "passed": true,
+      "summary": "4 groups"
+    },
+    {
+      "name": "events by country and year",
+      "passed": true,
+      "summary": "130 groups"
+    },
+    {
+      "name": "people affected by department or province",
+      "passed": true,
+      "summary": "46 groups"
+    },
+    {
+      "name": "events by municipality",
+      "passed": true,
+      "summary": "1,109 groups"
+    }
+  ],
+  "season_rates": [
+    {
+      "region": "Andean",
+      "dry": {
+        "events": 4436,
+        "months": 49
+      },
+      "rainy": {
+        "events": 6701,
+        "months": 35
+      }
+    },
+    {
+      "region": "Caribbean",
+      "dry": {
+        "events": 567,
+        "months": 49
+      },
+      "rainy": {
+        "events": 1102,
+        "months": 35
+      }
+    },
+    {
+      "region": "Pacific",
+      "dry": {
+        "events": 1533,
+        "months": 49
+      },
+      "rainy": {
+        "events": 1870,
+        "months": 35
+      }
+    },
+    {
+      "region": "Orinoqu\u00eda",
+      "dry": {
+        "events": 367,
+        "months": 49
+      },
+      "rainy": {
+        "events": 712,
+        "months": 35
+      }
+    },
+    {
+      "region": "Amazon",
+      "dry": {
+        "events": 142,
+        "months": 49
+      },
+      "rainy": {
+        "events": 235,
+        "months": 35
+      }
+    },
+    {
+      "region": "Insular",
+      "rainy": {
+        "events": 8,
+        "months": 35
+      }
+    }
+  ],
+  "diagram": "erDiagram\n    dim_date ||--o{ fact_event : \"end_date_key\"\n    dim_hazard ||--o{ fact_event : \"hazard_key\"\n    dim_place ||--o{ fact_event : \"place_key\"\n    dim_source ||--o{ fact_event : \"source_key\"\n    dim_date ||--o{ fact_event : \"start_date_key\"\n    fact_event {\n        text event_id PK\n        integer start_date_key FK\n        integer end_date_key FK\n        integer hazard_key FK\n        integer place_key FK\n        integer source_key FK\n        text location_method\n        smallint event_count\n        integer duration_days\n        integer deaths\n        integer injured\n        integer missing\n        integer people_affected\n        integer families_affected\n        integer evacuated\n        integer homes_destroyed\n        integer homes_damaged\n        numeric total_cost\n        character cost_currency\n        boolean is_severe\n    }\n    dim_date {\n        integer date_key PK\n        date full_date\n        smallint year\n        smallint quarter\n        smallint month\n        text month_name\n        smallint day\n        smallint iso_week\n        smallint day_of_week\n        text day_name\n        boolean is_weekend\n        text colombia_season\n        numeric oni\n        text enso_phase\n    }\n    dim_hazard {\n        integer hazard_key PK\n        text hazard\n        text hazard_group\n    }\n    dim_place {\n        integer place_key PK\n        text level\n        character country_code\n        text country_name\n        text admin1_code\n        text admin1_name\n        text admin2_code\n        text admin2_name\n        text natural_region\n        double_precision latitude\n        double_precision longitude\n    }\n    dim_source {\n        integer source_key PK\n        text dataset_id\n        character country_code\n        text source\n        text licence\n        text url\n    }"
+}
