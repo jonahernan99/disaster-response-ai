@@ -130,3 +130,34 @@ def test_severe_threshold_matches_the_triage_model():
     from disasterai.ml.impact import SEVERE_PEOPLE as TRIAGE_SEVERE
 
     assert SEVERE_PEOPLE == TRIAGE_SEVERE
+
+
+def test_reconcile_passes_after_a_build(loaded):
+    from disasterai.warehouse.check import CHECKS, reconcile
+
+    build(loaded)
+    results = reconcile(loaded)
+    assert len(results) == len(CHECKS)
+    failed = [r for r in results if not r.passed]
+    assert failed == []
+    by_name = {r.name: r.summary for r in results}
+    assert by_name["events"] == "4"
+    assert by_name["total people affected"] == "120"
+    assert by_name["recorded people affected counts"] == "2"  # Medellín and the zero
+    assert by_name["events by hazard"] == "2 groups"
+
+
+def test_reconcile_finds_a_tampered_fact(loaded):
+    from disasterai.warehouse.check import reconcile
+
+    build(loaded)
+    loaded.execute("update fact_event set people_affected = 999 where event_id = 'CA-cdd-1'")
+    loaded.execute(
+        "update fact_event set hazard_key = (select hazard_key from dim_hazard "
+        "where hazard = 'storm') where event_id = 'CO-wwkg-r6te-000002'"
+    )
+    failed = {r.name: r.summary for r in reconcile(loaded) if not r.passed}
+    assert failed["total people affected"] == "source (120,) but warehouse (1119,)"
+    assert failed["recorded people affected counts"].startswith("source (2,)")
+    assert failed["events by hazard"] == "source ('wildfire', 2) but warehouse ('storm', 1)"
+    assert "events" not in failed
