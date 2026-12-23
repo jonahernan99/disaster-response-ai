@@ -84,6 +84,10 @@ _REGION_MEMBERS = {
 }
 NATURAL_REGIONS = {code: region for region, codes in _REGION_MEMBERS.items() for code in codes}
 
+# Colombia's two rainy seasons (April-June and October-November); the other months are the
+# drier ones. A national simplification: the Caribbean and the Amazon follow other calendars.
+RAINY_MONTHS = frozenset({4, 5, 6, 10, 11})
+
 
 @dataclass(frozen=True)
 class UngrdDataset:

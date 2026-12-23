@@ -33,6 +33,7 @@ from datetime import date
 
 import numpy as np
 
+from disasterai.colombia import RAINY_MONTHS
 from disasterai.ml.impact import Dataset, models
 
 SEVERE_DAYS = 3
@@ -42,7 +43,6 @@ FIRST_SCORED_YEAR = 2020  # 2019 has no earlier year to fit a model on
 TRAIN_YEARS = range(2020, 2024)
 VALID_YEAR = 2024
 TEST_YEAR = 2025
-RAINY_MONTHS = frozenset({4, 5, 6, 10, 11})  # Colombia's two rainy seasons
 TRIAGE, HAZARD, HINDSIGHT = "triage model", "hazard rate", "hindsight"
 
 State = tuple[int, float, bool]  # free teams, risk score, rainy season
