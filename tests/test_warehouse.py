@@ -200,10 +200,13 @@ def test_export_writes_csv_for_power_bi(loaded, tmp_path):
     assert medellin["is_severe"] == "true" and medellin["deaths"] == ""  # null stays empty
     with (tmp_path / "dim_date.csv").open(encoding="utf-8") as handle:
         first = next(csv.DictReader(handle))
-    assert first["date_key"] == "-1" and first["full_date"] == ""
+    assert first["date_key"] == "20130101"  # no blank date: Power BI's date-table rule
+    assert written["dim_date"] == loaded.execute("select count(*) - 1 from dim_date").fetchone()[0]
     with (tmp_path / "relationships.csv").open(encoding="utf-8") as handle:
         relationships = list(csv.DictReader(handle))
     assert len(relationships) == 5
+    inactive = [r["from_column"] for r in relationships if r["active"] == "false"]
+    assert inactive == ["end_date_key"]
     assert {r["to_table"] for r in relationships} == {
         "dim_date",
         "dim_hazard",
