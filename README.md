@@ -16,9 +16,10 @@ Everything runs on free, public data and a single laptop GPU (plus free Kaggle n
 long training runs). No paid APIs.
 
 > **Status:** modules 0 (shared data), 1 (analytics), 2 (databases, including live alerts)
-> and 3 (machine learning: profiles, triage model, relief simulator) are done; the NLP,
-> deep-learning and dashboard modules start with the next term. Results are added only after
-> they are measured and checked.
+> and 3 (machine learning: profiles, triage model, relief simulator) are done; module 4 (data
+> warehousing) has its star schema, started ahead of the course. The NLP and deep-learning
+> modules start with the next term. Results are added only after they are measured and
+> checked.
 
 ## One project, one module per course
 
@@ -35,7 +36,7 @@ solutions or group work.
 | Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means), a [triage model for severe emergencies](reports/impact/README.md) and a [relief-team simulator](reports/relief/README.md) (Q-learning against simple rules) | Done |
 | Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
-| Data Warehousing and Visualization | 2 | Star schema and Power BI operations dashboard | Planned |
+| Data Warehousing and Visualization | 2 | [Star schema with reconciliation and a Power BI export](reports/warehouse/README.md); next: the operations dashboard | In progress (started early) |
 | Image Processing and Pattern Recognition | 3 | Image registration, change detection, morphology; test on the 2026 Colombia earthquake | Planned |
 | Foundations of LLMs | 3 | Local LLM summaries of situation reports (no paid APIs) | Planned |
 | Advanced Topics in AI | 3 | Earth-observation foundation models | Planned |
@@ -277,6 +278,22 @@ discount was chosen. The gap to hindsight is the score's, not the dispatch rule'
 
 ![Policies compared by number of teams](reports/relief/figures/policies.png)
 
+## Module 4: data warehousing (started early)
+
+**Star schema** (`disasterai dw report`, [report](reports/warehouse/README.md)). The store of
+module 2 is shaped for correct writes; reports want few joins and the attributes people slice
+by. `fact_event` keeps one row per event and points to four dimensions: dates (with
+Colombia's season and NOAA's ENSO phase), hazards, places (country, department, municipality,
+natural region) and sources. Surrogate keys survive reloads, unknown members keep every key
+not null, and a count the source did not record stays null instead of becoming zero.
+
+- Full load of 49,888 events in 2.2 s, in one transaction; an immediate reload changes nothing.
+- 16 reconciliation checks compare the star with the store, from totals to people affected by
+  department and events by municipality; all pass, and a test shows they catch tampered facts.
+- `disasterai dw export` writes CSV files and the relationships for Power BI, shaped to its
+  rules (no blank dates in the date table, one active relationship per pair of tables); the
+  report lists starting DAX measures.
+
 ## Usage
 
 ```bash
@@ -292,6 +309,8 @@ disasterai db load            # tables, constraints and indexes; safe to run aga
 disasterai db bench           # reports/databases: results.json, figure, README.md
 disasterai live fetch         # USGS + GDACS once; --times 12 --every 300 to poll for an hour
 disasterai live near --km 100 # recent alerts near Colombian municipalities, with their history
+disasterai dw report          # module 4: star schema in schema "warehouse", reconciled
+disasterai dw export          # data/warehouse: CSV files and relationships for Power BI
 
 # module 3: needs the ml extra (scikit-learn)
 disasterai profiles           # reports/profiles: hazard profiles of municipalities
