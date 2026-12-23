@@ -161,3 +161,52 @@ def test_reconcile_finds_a_tampered_fact(loaded):
     assert failed["recorded people affected counts"].startswith("source (2,)")
     assert failed["events by hazard"] == "source ('wildfire', 2) but warehouse ('storm', 1)"
     assert "events" not in failed
+
+
+def test_catalog_reads_columns_and_foreign_keys(loaded):
+    from disasterai.warehouse.catalog import columns, foreign_keys
+
+    build(loaded)
+    fact_columns = {c.name: c for c in columns(loaded, "fact_event")}
+    assert fact_columns["event_id"].primary_key and not fact_columns["event_id"].nullable
+    assert (
+        fact_columns["people_affected"].nullable
+        and fact_columns["total_cost"].type == "numeric(16,2)"
+    )
+    keys = {(k.table, k.column): (k.references, k.referenced_column) for k in foreign_keys(loaded)}
+    assert keys[("fact_event", "place_key")] == ("dim_place", "place_key")
+    assert keys[("fact_event", "end_date_key")] == ("dim_date", "date_key")
+    assert sum(1 for k in keys if k[0] == "fact_event") == 5
+
+
+def test_export_writes_csv_for_power_bi(loaded, tmp_path):
+    import csv
+
+    from disasterai.warehouse.export import export
+
+    build(loaded)
+    written = export(loaded, tmp_path)
+    assert written["fact_event"] == 4 and set(written) == {
+        "fact_event",
+        "dim_date",
+        "dim_hazard",
+        "dim_place",
+        "dim_source",
+    }
+    with (tmp_path / "fact_event.csv").open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 4
+    medellin = next(r for r in rows if r["event_id"] == "CO-wwkg-r6te-000001")
+    assert medellin["is_severe"] == "true" and medellin["deaths"] == ""  # null stays empty
+    with (tmp_path / "dim_date.csv").open(encoding="utf-8") as handle:
+        first = next(csv.DictReader(handle))
+    assert first["date_key"] == "-1" and first["full_date"] == ""
+    with (tmp_path / "relationships.csv").open(encoding="utf-8") as handle:
+        relationships = list(csv.DictReader(handle))
+    assert len(relationships) == 5
+    assert {r["to_table"] for r in relationships} == {
+        "dim_date",
+        "dim_hazard",
+        "dim_place",
+        "dim_source",
+    }
