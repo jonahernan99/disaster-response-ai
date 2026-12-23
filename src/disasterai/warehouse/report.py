@@ -41,7 +41,7 @@ def season_rates(conn: psycopg.Connection) -> list[dict]:
     table: dict[str, dict] = {}
     for region, season, events, months in rows:
         entry = table.setdefault(region, {"region": region})
-        entry[season] = round(events / months, 1)
+        entry[season] = {"events": int(events), "months": int(months)}
     order = {name: i for i, name in enumerate(REGION_ORDER)}
     return sorted(table.values(), key=lambda r: order.get(r["region"], len(order)))
 
@@ -81,6 +81,10 @@ def results(
         "season_rates": season_rates(conn),
         "diagram": mermaid(conn),
     }
+
+
+def _per_month(cell: dict | None) -> float:
+    return cell["events"] / cell["months"] if cell else 0.0
 
 
 def _load_line(name: str, load: dict) -> str:
@@ -161,7 +165,7 @@ def markdown(res: dict) -> str:
         "|---|---:|---:|---:|",
     ]
     for row in res["season_rates"]:
-        rainy, dry = row.get("rainy", 0), row.get("dry", 0)
+        rainy, dry = (_per_month(row.get(season)) for season in ("rainy", "dry"))
         ratio = f"{rainy / dry:.1f}" if dry else "–"
         lines.append(f"| {row['region']} | {rainy:,.1f} | {dry:,.1f} | {ratio} |")
     lines += [

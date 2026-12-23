@@ -122,7 +122,7 @@ def _summary(rows: list[tuple]) -> str:
     if len(rows) == 1 and len(rows[0]) == 1:
         value = rows[0][0]
         return f"{value:,}" if isinstance(value, int) else str(value)
-    return f"{len(rows)} groups"
+    return f"{len(rows):,} group" + ("" if len(rows) == 1 else "s")
 
 
 def run_check(conn: psycopg.Connection, check: Check) -> Result:
