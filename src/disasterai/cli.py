@@ -157,6 +157,85 @@ def cmd_db_load(args: argparse.Namespace) -> int:
     return 0
 
 
+def _warehouse(args: argparse.Namespace):
+    from disasterai.db import connect
+    from disasterai.warehouse.build import use_warehouse_schema
+
+    conn = connect(_dsn(args))
+    conn.autocommit = True  # each load is its own explicit transaction
+    use_warehouse_schema(conn, args.schema)
+    return conn
+
+
+def _oni(path: Path) -> dict:
+    from disasterai.enso import read_oni
+
+    if path.exists():
+        return read_oni(path)
+    print(f"no ONI file at {path}: ENSO columns left empty", file=sys.stderr)
+    return {}
+
+
+def _print_checks(results) -> int:
+    failed = [r for r in results if not r.passed]
+    for result in failed:
+        print(f"FAILED {result.name}: {result.summary}", file=sys.stderr)
+    print(f"reconciliation: {len(results) - len(failed)} of {len(results)} checks pass")
+    return 1 if failed else 0
+
+
+def cmd_dw_build(args: argparse.Namespace) -> int:
+    from disasterai.warehouse.build import build
+    from disasterai.warehouse.check import reconcile
+
+    with _warehouse(args) as conn:
+        report = build(conn, _oni(args.oni))
+        print(
+            f"{report.facts} facts: {report.inserted} inserted, {report.updated} updated, "
+            f"{report.unchanged} unchanged, {report.deleted} deleted"
+        )
+        print("dimensions: " + ", ".join(f"{k} {v}" for k, v in report.dimensions.items()))
+        return _print_checks(reconcile(conn))
+
+
+def cmd_dw_check(args: argparse.Namespace) -> int:
+    from disasterai.warehouse.check import reconcile
+
+    with _warehouse(args) as conn:
+        return _print_checks(reconcile(conn))
+
+
+def cmd_dw_export(args: argparse.Namespace) -> int:
+    from disasterai.warehouse.export import export
+
+    with _warehouse(args) as conn:
+        written = export(conn, args.out)
+    print(", ".join(f"{table} {rows}" for table, rows in written.items()))
+    print(f"CSV files and relationships.csv in {args.out}")
+    return 0
+
+
+def cmd_dw_report(args: argparse.Namespace) -> int:
+    import time
+
+    from disasterai.warehouse.build import build
+    from disasterai.warehouse.check import reconcile
+    from disasterai.warehouse.report import results, write_report
+
+    oni = _oni(args.oni)
+    with _warehouse(args) as conn:
+        start = time.perf_counter()
+        first = build(conn, oni)
+        middle = time.perf_counter()
+        again = build(conn, oni)
+        end = time.perf_counter()
+        checks = reconcile(conn)
+        res = results(conn, first, middle - start, again, end - middle, checks)
+    path = write_report(res, args.out)
+    print(f"report: {path}")
+    return _print_checks(checks)
+
+
 def cmd_db_bench(args: argparse.Namespace) -> int:
     from disasterai.db import connect
     from disasterai.db.bench import run
@@ -348,6 +427,36 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/databases"), help="report folder"
     )
     db_bench.set_defaults(func=cmd_db_bench)
+
+    dw = commands.add_parser("dw", help="star schema for reporting and Power BI (module 4)")
+    dw_commands = dw.add_subparsers(dest="dw_command", metavar="dw_command", required=True)
+    dw_build = dw_commands.add_parser(
+        "build", help="load the star schema from the store, then reconcile (idempotent)"
+    )
+    dw_check = dw_commands.add_parser("check", help="reconcile the star with the store")
+    dw_export = dw_commands.add_parser("export", help="write the star as CSV for Power BI")
+    dw_report = dw_commands.add_parser(
+        "report", help="build twice, reconcile and write reports/warehouse"
+    )
+    for command in (dw_build, dw_check, dw_export, dw_report):
+        _add_dsn(command)
+        command.add_argument(
+            "--schema", default="warehouse", help="schema for the star (default: warehouse)"
+        )
+    for command in (dw_build, dw_report):
+        command.add_argument(
+            "--oni", type=Path, default=DEFAULT_RAW / "oni.ascii.txt", help="NOAA ONI file"
+        )
+    dw_export.add_argument(
+        "--out", type=Path, default=Path("data/warehouse"), help="folder for the CSV files"
+    )
+    dw_report.add_argument(
+        "--out", type=Path, default=Path("reports/warehouse"), help="report folder"
+    )
+    dw_build.set_defaults(func=cmd_dw_build)
+    dw_check.set_defaults(func=cmd_dw_check)
+    dw_export.set_defaults(func=cmd_dw_export)
+    dw_report.set_defaults(func=cmd_dw_report)
 
     live = commands.add_parser("live", help="live alerts from USGS and GDACS (module 2)")
     live_commands = live.add_subparsers(dest="live_command", metavar="live_command", required=True)

@@ -213,3 +213,38 @@ def test_export_writes_csv_for_power_bi(loaded, tmp_path):
         "dim_place",
         "dim_source",
     }
+
+
+def test_cli_build_check_export_and_report(loaded, tmp_path, capsys, monkeypatch):
+    import os
+
+    from conftest import TEST_DSN_ENVIRONMENT
+
+    from disasterai.cli import main
+
+    schema = loaded.execute("select current_schema()").fetchone()[0]
+    monkeypatch.setenv("DISASTERAI_DSN", os.environ[TEST_DSN_ENVIRONMENT])
+    common = ["--schema", schema]
+    oni = tmp_path / "oni.ascii.txt"
+    oni.write_text(" SEAS  YR   TOTAL   ANOM\n  DJF 2022  25.00  -1.00\n", encoding="utf-8")
+
+    assert main(["dw", "build", *common, "--oni", str(oni)]) == 0
+    out = capsys.readouterr().out
+    assert "4 facts: 4 inserted" in out and "reconciliation: 16 of 16 checks pass" in out
+    assert main(["dw", "check", *common]) == 0
+
+    assert main(["dw", "export", *common, "--out", str(tmp_path / "csv")]) == 0
+    assert (tmp_path / "csv" / "fact_event.csv").exists()
+
+    report = tmp_path / "warehouse"
+    assert main(["dw", "report", *common, "--oni", str(oni), "--out", str(report)]) == 0
+    readme = (report / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# Module 4 (started early): a star schema for reporting")
+    assert "```mermaid\nerDiagram\n    dim_date ||--o{ fact_event" in readme
+    assert "## Reconciliation: 16 of 16 checks pass" in readme
+    assert "| immediately again | 0 | 0 | 4 | 0 |" in readme
+    assert "| Andean |" in readme  # the Medellín flood, in a rainy month
+
+    loaded.execute("update fact_event set deaths = 1 where event_id = 'CO-wwkg-r6te-000001'")
+    assert main(["dw", "check", *common]) == 1
+    assert "FAILED total deaths" in capsys.readouterr().err
