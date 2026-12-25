@@ -71,3 +71,52 @@ def test_near_duplicates_ignore_links_users_and_retweets():
     copy = "RT @news: roads closed in Houston, stay safe http://t.co/two"
     assert duplicate_key(original) == duplicate_key(copy) == "roads closed in houston stay safe"
     assert near_duplicates([original, "other"], [copy, "something new"]) == 1
+
+
+KEYWORDS = {
+    "infrastructure_and_utility_damage": ["bridge", "collapsed", "power", "outage"],
+    "sympathy_and_support": ["praying", "thoughts", "hearts", "love"],
+    "requests_or_urgent_needs": ["need", "water", "urgent", "please"],
+    "not_humanitarian": ["football", "movie", "lunch", "music"],
+}
+
+
+def synthetic_splits(seed=0):
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    filler = ["the", "today", "city", "storm", "people", "news", "now", "here"]
+
+    def split(n):
+        texts, labels = [], []
+        for _ in range(n):
+            label = list(KEYWORDS)[rng.integers(len(KEYWORDS))]
+            words = list(rng.choice(KEYWORDS[label], 2)) + list(rng.choice(filler, 5))
+            rng.shuffle(words)
+            texts.append(" ".join(words) + f" https://t.co/{rng.integers(1000)}")
+            labels.append(label)
+        return humaid.Split(texts, labels)
+
+    return {"train": split(400), "validation": split(100), "test": split(200)}
+
+
+def test_evaluate_learns_the_categories_and_reports_everything():
+    from disasterai.nlp.baseline import COSTS, FEATURES, WEIGHTS, evaluate
+
+    result = evaluate(synthetic_splits(), draws=50)
+    assert len(result.validation) == len(FEATURES) * len(COSTS) * len(WEIGHTS)
+    assert result.chosen["macro_f1"] == max(r["macro_f1"] for r in result.validation)
+    assert result.test["macro_f1"] > 0.9 > result.majority["macro_f1"]
+    low, high = result.intervals["macro_f1"]
+    assert low <= result.test["macro_f1"] <= high
+    assert result.labels == [label for label in humaid.LABELS if label in KEYWORDS]
+    assert sum(map(sum, result.confusion)) == 200
+    assert sum(c["support"] for c in result.per_class.values()) == 200
+    for label, words in KEYWORDS.items():  # each category's own words weigh most
+        assert set(result.terms[label][:2]) <= set(words)
+    assert result.counts == {"train": 400, "validation": 100, "test": 200}
+    assert set(result.near_duplicates) == {
+        "validation in train",
+        "test in train",
+        "test in validation",
+    }
