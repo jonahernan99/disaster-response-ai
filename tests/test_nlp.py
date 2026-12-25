@@ -1,0 +1,54 @@
+"""Crisis-message classification on HumAID-shaped data (small Parquet files made here)."""
+
+import pytest
+
+from disasterai.nlp import humaid
+
+duckdb = pytest.importorskip("duckdb")
+
+
+def write_parquet(path, rows):
+    with duckdb.connect() as conn:
+        conn.execute("create table t (tweet_text varchar, class_label varchar)")
+        conn.executemany("insert into t values (?, ?)", rows)
+        conn.execute(f"copy t to '{path.as_posix()}' (format parquet)")
+    return path
+
+
+def test_read_split_keeps_order_and_drops_empty_rows(tmp_path):
+    path = write_parquet(
+        tmp_path / "x.parquet",
+        [
+            ("Bridge down on Route 9 #flood", "infrastructure_and_utility_damage"),
+            (None, "caution_and_advice"),
+            ("Praying for everyone", "sympathy_and_support"),
+            ("no label", None),
+        ],
+    )
+    split = humaid.read_split(path)
+    assert split.texts == ["Bridge down on Route 9 #flood", "Praying for everyone"]
+    assert split.labels == ["infrastructure_and_utility_damage", "sympathy_and_support"]
+    assert len(split) == 2
+
+
+def test_read_split_refuses_unknown_labels(tmp_path):
+    path = write_parquet(tmp_path / "x.parquet", [("hello", "dont_know_cant_judge")])
+    with pytest.raises(ValueError, match="dont_know_cant_judge"):
+        humaid.read_split(path)
+
+
+def test_read_humaid_reads_the_three_splits(tmp_path):
+    for split in humaid.SPLITS:
+        write_parquet(tmp_path / humaid.filename(split), [(f"{split} text", "not_humanitarian")])
+    data = humaid.read_humaid(tmp_path)
+    assert list(data) == ["train", "validation", "test"]
+    assert data["test"].texts == ["test text"]
+
+
+def test_humaid_is_a_listed_source():
+    from disasterai.sources import raw_sources
+
+    listed = {s.filename: s for s in raw_sources()}
+    test = listed["humaid-test.parquet"]
+    assert test.url.endswith("/data/test-00000-of-00001.parquet")
+    assert "non-commercial" in test.licence

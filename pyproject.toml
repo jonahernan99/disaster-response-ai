@@ -18,7 +18,9 @@ dependencies = ["openpyxl>=3.1"]
 analytics = ["numpy>=1.24", "scipy>=1.11", "matplotlib>=3.7"]
 db = ["psycopg[binary]>=3.2"]
 ml = ["numpy>=1.24", "scikit-learn>=1.4"]
+nlp = ["duckdb>=1.1", "matplotlib>=3.7", "numpy>=1.24", "scikit-learn>=1.4"]
 dev = [
+    "duckdb>=1.1",
     "matplotlib>=3.7",
     "numpy>=1.24",
     "psycopg[binary]>=3.2",

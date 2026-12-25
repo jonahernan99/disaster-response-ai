@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from disasterai import __version__, canada, colombia, enso
+from disasterai.nlp import humaid
 
 USER_AGENT = f"disaster-response-ai/{__version__}"
 
@@ -54,6 +55,15 @@ def raw_sources() -> list[Source]:
             description="Oceanic Niño Index, monthly El Niño / La Niña indicator (NOAA CPC)",
         )
     )
+    sources += [
+        Source(
+            filename=humaid.filename(split),
+            url=humaid.HUMAID_URL.format(split=split),
+            licence=f"{humaid.HUMAID_LICENCE} (non-commercial, attribution)",
+            description=f"HumAID disaster tweets with humanitarian labels, {split} split (QCRI)",
+        )
+        for split in humaid.SPLITS
+    ]
     return sources
 
 
