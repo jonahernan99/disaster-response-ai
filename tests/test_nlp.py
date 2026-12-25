@@ -52,3 +52,22 @@ def test_humaid_is_a_listed_source():
     test = listed["humaid-test.parquet"]
     assert test.url.endswith("/data/test-00000-of-00001.parquet")
     assert "non-commercial" in test.licence
+
+
+def test_normalize_replaces_links_and_users_and_keeps_hashtag_words():
+    from disasterai.nlp.text import normalize
+
+    text = "RT @RedCross: Shelters open &amp; ready #HurricaneDorian https://t.co/AbC123"
+    assert normalize(text) == (
+        "atuser : shelters open & ready #hurricanedorian hurricanedorian httpurl"
+    )
+    assert normalize("Artists help") == "artists help"  # "rt" only as a whole leading word
+
+
+def test_near_duplicates_ignore_links_users_and_retweets():
+    from disasterai.nlp.text import duplicate_key, near_duplicates
+
+    original = "Roads closed in Houston! Stay safe https://t.co/one"
+    copy = "RT @news: roads closed in Houston, stay safe http://t.co/two"
+    assert duplicate_key(original) == duplicate_key(copy) == "roads closed in houston stay safe"
+    assert near_duplicates([original, "other"], [copy, "something new"]) == 1
