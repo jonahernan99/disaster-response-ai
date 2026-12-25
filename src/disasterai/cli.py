@@ -121,6 +121,22 @@ def cmd_relief(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_crisis_text(args: argparse.Namespace) -> int:
+    from disasterai.nlp.baseline import evaluate
+    from disasterai.nlp.humaid import read_humaid
+    from disasterai.nlp.report import write_report
+
+    evaluation = evaluate(read_humaid(args.raw), draws=args.draws)
+    path = write_report(evaluation, args.out)
+    test, majority = evaluation.test, evaluation.majority
+    print(
+        f"test macro F1 {test['macro_f1']:.3f}, weighted F1 {test['weighted_f1']:.3f} "
+        f"(most frequent category: {majority['macro_f1']:.3f}, {majority['weighted_f1']:.3f})"
+    )
+    print(f"report: {path}")
+    return 0
+
+
 def _dsn(args: argparse.Namespace) -> str:
     import os
 
@@ -427,6 +443,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/databases"), help="report folder"
     )
     db_bench.set_defaults(func=cmd_db_bench)
+
+    crisis_text = commands.add_parser(
+        "crisis-text", help="classify HumAID crisis tweets: linear baseline (module 5)"
+    )
+    crisis_text.add_argument(
+        "--raw", type=Path, default=DEFAULT_RAW, help="raw data folder (HumAID Parquet files)"
+    )
+    crisis_text.add_argument(
+        "--out", type=Path, default=Path("reports/crisis_text"), help="report folder"
+    )
+    crisis_text.add_argument("--draws", type=int, default=1000, help="bootstrap draws")
+    crisis_text.set_defaults(func=cmd_crisis_text)
 
     dw = commands.add_parser("dw", help="star schema for reporting and Power BI (module 4)")
     dw_commands = dw.add_subparsers(dest="dw_command", metavar="dw_command", required=True)

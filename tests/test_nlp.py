@@ -120,3 +120,36 @@ def test_evaluate_learns_the_categories_and_reports_everything():
         "test in train",
         "test in validation",
     }
+
+
+def test_report_and_cli(tmp_path, capsys):
+    import json
+
+    from disasterai.cli import main
+
+    data = synthetic_splits()
+    for split, part in data.items():
+        write_parquet(
+            tmp_path / humaid.filename(split), list(zip(part.texts, part.labels, strict=True))
+        )
+    out = tmp_path / "crisis_text"
+    assert main(["crisis-text", "--raw", str(tmp_path), "--out", str(out), "--draws", "50"]) == 0
+    assert "test macro F1" in capsys.readouterr().out
+
+    readme = (out / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# Module 5 (started early): sorting crisis tweets")
+    assert "| TF-IDF + linear SVM |" in readme and "**The largest confusions**" in readme
+    assert "https://t.co" not in readme  # no tweet is quoted
+    res = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert res["counts"]["test"] == 200
+    for name in ("per_class", "confusion"):
+        assert (out / "figures" / f"{name}.png").stat().st_size > 10_000
+
+
+def test_confusions_are_shares_of_the_true_category():
+    from disasterai.nlp.report import confusions
+
+    res = {"labels": ["a", "b", "c"], "confusion": [[8, 2, 0], [1, 1, 0], [0, 0, 5]]}
+    top = confusions(res, count=2)
+    assert [(c["true"], c["predicted"]) for c in top] == [("b", "a"), ("a", "b")]
+    assert top[0]["share"] == 0.5 and top[1]["tweets"] == 2
