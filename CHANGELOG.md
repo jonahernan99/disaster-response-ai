@@ -2,6 +2,23 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-26
+
+Module 5 (Natural Language Processing), first part, started ahead of the course: a crisis-tweet
+baseline.
+
+### Added
+
+- HumAID (QCRI, CC BY-NC-SA 4.0) in the raw sources: three Parquet files read through DuckDB
+  (`nlp.humaid`), since pyarrow is blocked on the development machine.
+- `nlp.text`: tweet normalization and a near-copy check across splits.
+- `nlp.baseline`: TF-IDF (words, optionally characters) and a linear SVM; sixteen settings
+  compared on validation by macro F1, the chosen one refitted and tested once, with bootstrap
+  intervals, per-category scores, the confusion matrix and the heaviest words.
+- `nlp.report` and `disasterai crisis-text`; `reports/crisis_text/` committed (aggregates only,
+  no tweet quoted).
+- Extra `nlp` (DuckDB, scikit-learn, matplotlib).
+
 ## [0.7.0] - 2026-12-23
 
 Module 4 (Data Warehousing), first part, started ahead of the course: a star schema.
