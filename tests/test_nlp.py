@@ -140,6 +140,7 @@ def test_report_and_cli(tmp_path, capsys):
     assert readme.startswith("# Module 5 (started early): sorting crisis tweets")
     assert "| TF-IDF + linear SVM |" in readme and "**The largest confusions**" in readme
     assert "https://t.co" not in readme  # no tweet is quoted
+    assert "**Requests or urgent needs is the category responders most need to see" in readme
     res = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert res["counts"]["test"] == 200
     for name in ("per_class", "confusion"):

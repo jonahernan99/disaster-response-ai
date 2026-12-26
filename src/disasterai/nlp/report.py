@@ -12,6 +12,26 @@ import numpy as np
 from disasterai.nlp.baseline import Evaluation
 from disasterai.nlp.humaid import LABELS
 
+# Names of disasters in HumAID that a model could learn as words.
+DISASTER_NAMES = frozenset(
+    [
+        "irma",
+        "harvey",
+        "maria",
+        "matthew",
+        "florence",
+        "dorian",
+        "idai",
+        "kerala",
+        "kaikoura",
+        "ecuador",
+        "puebla",
+        "maryland",
+        "midwest",
+    ]
+)
+REQUESTS = "requests_or_urgent_needs"
+
 
 def _name(label: str) -> str:
     return LABELS.get(label, label)
@@ -19,6 +39,10 @@ def _name(label: str) -> str:
 
 def results(evaluation: Evaluation) -> dict:
     return asdict(evaluation)
+
+
+def _off_diagonal(res: dict) -> list[dict]:
+    return confusions(res, count=len(res["labels"]) ** 2)
 
 
 def confusions(res: dict, count: int = 3) -> list[dict]:
@@ -188,6 +212,19 @@ def markdown(res: dict) -> str:
             f"- {_name(c['true'])} read as {_name(c['predicted'])}: {c['share']:.0%} "
             f"({c['tweets']:,} tweets)"
         )
+    if REQUESTS in res["per_class"]:
+        requests = res["per_class"][REQUESTS]
+        worst_for = max(
+            (c for c in _off_diagonal(res) if c["true"] == REQUESTS), key=lambda c: c["share"]
+        )
+        lines += [
+            "",
+            f"**Requests or urgent needs is the category responders most need to see, and one "
+            f"of the hardest**: F1 {requests['f1']:.2f}, recall {requests['recall']:.2f}. "
+            f"{worst_for['share']:.0%} of requests are read as {_name(worst_for['predicted'])}"
+            ": both speak of help, and word counts alone separate asking for help from "
+            "offering it poorly.",
+        ]
     lines += [
         "",
         "![Confusion matrix](figures/confusion.png)",
@@ -202,6 +239,16 @@ def markdown(res: dict) -> str:
     ]
     for label, words in res["terms"].items():
         lines.append(f"| {_name(label)} | {', '.join(words)} |")
+    named = sorted(
+        {w for words in res["terms"].values() for w in words if set(w.split()) & DISASTER_NAMES}
+    )
+    if named:
+        lines += [
+            "",
+            "Most weights are words any responder would pick. Some name disasters in the data "
+            f"({', '.join(named)}): the model has learned those disasters, and that part will "
+            "not carry over to a new one.",
+        ]
     lines += [
         "",
         "## Validation split (setting choice)",
