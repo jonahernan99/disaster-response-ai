@@ -16,9 +16,9 @@ Everything runs on free, public data and a single laptop GPU (plus free Kaggle n
 long training runs). No paid APIs.
 
 > **Status:** modules 0 (shared data), 1 (analytics), 2 (databases, including live alerts)
-> and 3 (machine learning: profiles, triage model, relief simulator) are done; module 4 (data
-> warehousing) has its star schema, started ahead of the course. The NLP and deep-learning
-> modules start with the next term. Results are added only after they are measured and
+> and 3 (machine learning: profiles, triage model, relief simulator) are done; modules 4 (data
+> warehousing: star schema) and 5 (NLP: a crisis-tweet baseline) were started ahead of the
+> courses. The deep-learning module starts with the next term. Results are added only after they are measured and
 > checked.
 
 ## One project, one module per course
@@ -34,7 +34,7 @@ solutions or group work.
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
 | Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); live USGS and GDACS alerts ingested by concurrent writers | Done |
 | Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means), a [triage model for severe emergencies](reports/impact/README.md) and a [relief-team simulator](reports/relief/README.md) (Q-learning against simple rules) | Done |
-| Computational Linguistics / NLP | 2 | Crisis-message classifier; cross-lingual evaluation on Spanish | Planned |
+| Computational Linguistics / NLP | 2 | [Crisis-tweet classifier, linear baseline](reports/crisis_text/README.md) (HumAID); next: transformers and a cross-lingual test on Spanish | In progress (started early) |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
 | Data Warehousing and Visualization | 2 | [Star schema with reconciliation and a Power BI export](reports/warehouse/README.md); next: the operations dashboard | In progress (started early) |
 | Image Processing and Pattern Recognition | 3 | Image registration, change detection, morphology; test on the 2026 Colombia earthquake | Planned |
@@ -294,6 +294,27 @@ not null, and a count the source did not record stays null instead of becoming z
   rules (no blank dates in the date table, one active relationship per pair of tables); the
   report lists starting DAX measures.
 
+## Module 5: crisis-message NLP (started early)
+
+**Crisis-tweet classifier** (`disasterai crisis-text`, [report](reports/crisis_text/README.md)).
+During a disaster, requests for help are buried among damage reports, warnings and sympathy.
+HumAID labels 76,484 English tweets from 19 disasters with ten humanitarian categories; this
+baseline (TF-IDF of words and characters, linear SVM, settings chosen on the validation split,
+tested once on the authors' test split) is the bar for the transformer models of the course.
+
+| On 15,160 test tweets | Macro F1 | Weighted F1 |
+|---|---:|---:|
+| Most frequent category | 0.04 | 0.12 |
+| TF-IDF + linear SVM | 0.73 (95% CI 0.72-0.74) | 0.75 (0.75-0.76) |
+
+Injured or dead people (F1 0.90) and displaced people (0.87) are easy; requests or urgent
+needs, the category responders most need to find, reaches only 0.56, and 19% of requests are
+read as offers of rescue or donations. No test tweet has a near-copy in training. Some of the
+heaviest words name past disasters (Irma), which a new disaster will not share; the release
+gives no event per tweet, so that cannot be tested yet.
+
+![F1 by category](reports/crisis_text/figures/per_class.png)
+
 ## Usage
 
 ```bash
@@ -316,6 +337,9 @@ disasterai dw export          # data/warehouse: CSV files and relationships for 
 disasterai profiles           # reports/profiles: hazard profiles of municipalities
 disasterai impact             # reports/impact: triage model, tested on the last year
 disasterai relief             # reports/relief: relief-team simulator, about 6 minutes
+
+# module 5: needs the nlp extra (DuckDB, scikit-learn); HumAID comes with `download`
+disasterai crisis-text        # reports/crisis_text: crisis-tweet baseline
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
