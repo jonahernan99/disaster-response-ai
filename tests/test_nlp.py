@@ -122,6 +122,33 @@ def test_evaluate_learns_the_categories_and_reports_everything():
     }
 
 
+def test_bootstrap_matches_scikit_learn_f1():
+    import numpy as np
+    from sklearn.metrics import confusion_matrix, f1_score
+
+    from disasterai.nlp.baseline import bootstrap, f1_from_confusion
+
+    rng = np.random.default_rng(1)
+    # "d" is only ever predicted and "e" only true: both count in the macro mean
+    y = list(rng.choice(["a", "b", "c", "e"], 300, p=[0.5, 0.3, 0.18, 0.02]))
+    predicted = np.where(rng.random(300) < 0.7, y, rng.choice(["a", "b", "d"], 300))
+    macro, weighted = f1_from_confusion(confusion_matrix(y, predicted))
+    assert macro == pytest.approx(f1_score(y, predicted, average="macro"))
+    assert weighted == pytest.approx(f1_score(y, predicted, average="weighted"))
+
+    draws, seed, truth = 40, 3, np.array(y)
+    expected = {"macro_f1": [], "weighted_f1": []}
+    sample = np.random.default_rng(seed)
+    for _ in range(draws):  # the scikit-learn way, with the same resamples
+        i = sample.integers(0, len(y), len(y))
+        for average in ("macro", "weighted"):
+            score = f1_score(truth[i], predicted[i], average=average, zero_division=0)
+            expected[f"{average}_f1"].append(score)
+    result = bootstrap(y, predicted, draws=draws, seed=seed)
+    for name, scores in expected.items():
+        assert result[name] == np.percentile(scores, [2.5, 97.5]).round(4).tolist()
+
+
 def test_report_and_cli(tmp_path, capsys):
     import json
 

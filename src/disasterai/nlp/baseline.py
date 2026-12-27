@@ -71,19 +71,38 @@ def scores(y: list[str], predicted: np.ndarray) -> dict[str, float]:
     }
 
 
+def f1_from_confusion(confusion: np.ndarray) -> tuple[float, float]:
+    """Macro and weighted F1 from a confusion matrix (rows: truth, columns: prediction).
+
+    As scikit-learn's ``f1_score``: the macro mean is over the categories that occur in the
+    truth or the predictions, and a category with no true positives scores 0.
+    """
+    hits = np.diag(confusion).astype(float)
+    support = confusion.sum(axis=1)
+    occurring = support + confusion.sum(axis=0)
+    f1 = np.divide(2 * hits, occurring, out=np.zeros_like(hits), where=occurring > 0)
+    return float(f1[occurring > 0].mean()), float(f1 @ support / support.sum())
+
+
 def bootstrap(
     y: list[str], predicted: np.ndarray, draws: int = 1000, seed: int = 0
 ) -> dict[str, list[float]]:
-    """95% intervals for macro and weighted F1, resampling test tweets."""
-    from sklearn.metrics import f1_score
+    """95% intervals for macro and weighted F1, resampling test tweets.
 
+    Each resample is scored from its confusion matrix (one ``bincount``), not by
+    ``f1_score``: the same numbers, 1,000 draws in under a second instead of over a minute.
+    """
     rng = np.random.default_rng(seed)
-    truth = np.array(y)
+    classes, codes = np.unique(np.concatenate([y, predicted]), return_inverse=True)
+    k, n = len(classes), len(y)
+    pairs = codes[:n] * k + codes[n:]
     macro, weighted = [], []
     for _ in range(draws):
-        i = rng.integers(0, len(truth), len(truth))
-        macro.append(f1_score(truth[i], predicted[i], average="macro"))
-        weighted.append(f1_score(truth[i], predicted[i], average="weighted"))
+        i = rng.integers(0, n, n)
+        confusion = np.bincount(pairs[i], minlength=k * k).reshape(k, k)
+        m, w = f1_from_confusion(confusion)
+        macro.append(m)
+        weighted.append(w)
     return {
         "macro_f1": np.percentile(macro, [2.5, 97.5]).round(4).tolist(),
         "weighted_f1": np.percentile(weighted, [2.5, 97.5]).round(4).tolist(),
