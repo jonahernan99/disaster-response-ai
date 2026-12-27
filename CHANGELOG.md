@@ -2,6 +2,21 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] - 2026-12-27
+
+`disasterai crisis-text` runs about 8 times faster (186 s instead of 1,484 s on the full HumAID
+data) with byte-for-byte the same report.
+
+### Changed
+
+- The validation grid fits each TF-IDF block once and reuses it for all sixteen settings,
+  instead of refitting the vectorizers for every cost and class weight.
+- The grid's SVMs are fitted in separate processes: `--jobs` (default 4). The matrices are
+  pickled to the workers, since joblib's memory-mapped files left them idle on Windows.
+- Bootstrap intervals are computed from each resample's confusion matrix (under a second
+  instead of over a minute), with the same resamples and the same intervals.
+- The command prints each stage and its seconds to stderr.
+
 ## [0.8.0] - 2026-12-26
 
 Module 5 (Natural Language Processing), first part, started ahead of the course: a crisis-tweet
