@@ -339,7 +339,7 @@ disasterai impact             # reports/impact: triage model, tested on the last
 disasterai relief             # reports/relief: relief-team simulator, about 6 minutes
 
 # module 5: needs the nlp extra (DuckDB, scikit-learn); HumAID comes with `download`
-disasterai crisis-text        # reports/crisis_text: crisis-tweet baseline
+disasterai crisis-text        # reports/crisis_text: crisis-tweet baseline, about 3-4 minutes
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
