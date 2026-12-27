@@ -11,6 +11,8 @@ The bar any later model (multilingual transformers, in the NLP course) has to cl
   Macro F1 is the main score because the rare categories (requests or urgent needs,
   missing or found people) matter most in a response; the paper's weighted F1 is reported
   too.
+* Speed: the settings share their features, so each TF-IDF block is fitted once for the
+  whole grid; the SVMs can be fitted in parallel processes.
 """
 
 from __future__ import annotations
@@ -25,40 +27,52 @@ from disasterai.nlp.text import near_duplicates, normalize
 FEATURES = ("words", "words + characters")
 COSTS = (0.1, 0.25, 0.5, 1.0)
 WEIGHTS = (None, "balanced")
+BLOCKS = {"words": ("words",), "words + characters": ("words", "characters")}
+
+
+def vectorizer(block: str, preprocessor=normalize):
+    """TF-IDF for one block of features. With ``preprocessor=None`` the texts must already
+    be normalized (nothing else is done to them, not even lower-casing)."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    if block == "words":
+        options = {"ngram_range": (1, 2), "min_df": 2}
+    else:
+        options = {"analyzer": "char_wb", "ngram_range": (2, 5), "min_df": 3}
+    return TfidfVectorizer(preprocessor=preprocessor, lowercase=False, sublinear_tf=True, **options)
+
+
+def svm(cost: float, weight: str | None, seed: int = 0):
+    from sklearn.svm import LinearSVC
+
+    return LinearSVC(C=cost, class_weight=weight, random_state=seed)
 
 
 def pipeline(features: str, cost: float, weight: str | None, seed: int = 0):
-    from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.pipeline import FeatureUnion, Pipeline
-    from sklearn.svm import LinearSVC
 
-    parts = [
-        (
-            "words",
-            TfidfVectorizer(
-                preprocessor=normalize, ngram_range=(1, 2), min_df=2, sublinear_tf=True
-            ),
-        )
-    ]
-    if features == "words + characters":
-        parts.append(
-            (
-                "characters",
-                TfidfVectorizer(
-                    preprocessor=normalize,
-                    analyzer="char_wb",
-                    ngram_range=(2, 5),
-                    min_df=3,
-                    sublinear_tf=True,
-                ),
-            )
-        )
-    return Pipeline(
-        [
-            ("features", FeatureUnion(parts)),
-            ("svm", LinearSVC(C=cost, class_weight=weight, random_state=seed)),
-        ]
-    )
+    parts = [(block, vectorizer(block)) for block in BLOCKS[features]]
+    return Pipeline([("features", FeatureUnion(parts)), ("svm", svm(cost, weight, seed))])
+
+
+def feature_matrices(train: list[str], other: list[str]) -> dict[str, tuple]:
+    """Training and other-split TF-IDF matrices for each feature set, fitting each block once.
+
+    The settings of the grid share their features: only the SVM's cost and class weights
+    change. Fitting the vectorizers once per block (and normalizing each tweet once), not
+    once per setting, gives the same matrices as ``pipeline`` in a fraction of the time.
+    """
+    from scipy.sparse import hstack
+
+    train, other = [normalize(t) for t in train], [normalize(t) for t in other]
+    blocks = {}
+    for block in BLOCKS["words + characters"]:
+        fitted = vectorizer(block, preprocessor=None)
+        blocks[block] = (fitted.fit_transform(train), fitted.transform(other))
+    return {
+        features: tuple(hstack([blocks[b][side] for b in names]).tocsr() for side in (0, 1))
+        for features, names in BLOCKS.items()
+    }
 
 
 def scores(y: list[str], predicted: np.ndarray) -> dict[str, float]:
@@ -136,24 +150,41 @@ class Evaluation:
     near_duplicates: dict[str, int] = field(default_factory=dict)
 
 
-def evaluate(data: dict[str, Split], draws: int = 1000, seed: int = 0) -> Evaluation:
+def _validate(matrices, y_train, y_valid, features, cost, weight, seed) -> dict:
+    x_train, x_valid = matrices
+    model = svm(cost, weight, seed).fit(x_train, y_train)
+    return {
+        "features": features,
+        "cost": cost,
+        "class_weight": weight or "none",
+        **scores(y_valid, model.predict(x_valid)),
+    }
+
+
+def grid(train: Split, valid: Split, seed: int = 0, jobs: int = 1) -> list[dict]:
+    """Every setting fitted on train and scored on validation, in ``FEATURES`` x ``COSTS`` x
+    ``WEIGHTS`` order.
+
+    With ``jobs`` > 1 the SVMs are fitted in separate processes. Not threads: liblinear
+    draws its coordinate order from one random generator shared by the whole process, so
+    fits running side by side in threads would not be reproducible.
+    """
+    from joblib import Parallel, delayed
+
+    matrices = feature_matrices(train.texts, valid.texts)
+    settings = [(f, c, w) for f in FEATURES for c in COSTS for w in WEIGHTS]
+    return Parallel(n_jobs=jobs)(
+        delayed(_validate)(matrices[f], train.labels, valid.labels, f, c, w, seed)
+        for f, c, w in settings
+    )
+
+
+def evaluate(data: dict[str, Split], draws: int = 1000, seed: int = 0, jobs: int = 1) -> Evaluation:
     from sklearn.dummy import DummyClassifier
     from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 
     train, valid, test = data["train"], data["validation"], data["test"]
-    validation = []
-    for features in FEATURES:
-        for cost in COSTS:
-            for weight in WEIGHTS:
-                model = pipeline(features, cost, weight, seed).fit(train.texts, train.labels)
-                validation.append(
-                    {
-                        "features": features,
-                        "cost": cost,
-                        "class_weight": weight or "none",
-                        **scores(valid.labels, model.predict(valid.texts)),
-                    }
-                )
+    validation = grid(train, valid, seed, jobs)
     chosen = max(validation, key=lambda row: row["macro_f1"])
 
     weight = None if chosen["class_weight"] == "none" else chosen["class_weight"]

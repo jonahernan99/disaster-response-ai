@@ -122,6 +122,29 @@ def test_evaluate_learns_the_categories_and_reports_everything():
     }
 
 
+def test_shared_features_are_the_pipelines_features():
+    from disasterai.nlp.baseline import FEATURES, feature_matrices, pipeline
+
+    data = synthetic_splits()
+    train, valid = data["train"].texts, data["validation"].texts
+    shared = feature_matrices(train + ["RT @x: CAPITALS &amp; #HashTag"], valid)
+    for features in FEATURES:
+        union = pipeline(features, 1.0, None).named_steps["features"]
+        expected = union.fit_transform(train + ["RT @x: CAPITALS &amp; #HashTag"])
+        x_train, x_valid = shared[features]
+        assert (x_train != expected).nnz == 0
+        assert (x_valid != union.transform(valid)).nnz == 0
+
+
+def test_grid_gives_the_same_scores_in_parallel():
+    from disasterai.nlp.baseline import grid
+
+    data = synthetic_splits()
+    serial = grid(data["train"], data["validation"], jobs=1)
+    assert grid(data["train"], data["validation"], jobs=2) == serial
+    assert [row["features"] for row in serial[:1] + serial[-1:]] == ["words", "words + characters"]
+
+
 def test_bootstrap_matches_scikit_learn_f1():
     import numpy as np
     from sklearn.metrics import confusion_matrix, f1_score
