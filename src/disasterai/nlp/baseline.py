@@ -17,6 +17,8 @@ The bar any later model (multilingual transformers, in the NLP course) has to cl
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -167,42 +169,68 @@ def grid(train: Split, valid: Split, seed: int = 0, jobs: int = 1) -> list[dict]
 
     With ``jobs`` > 1 the SVMs are fitted in separate processes. Not threads: liblinear
     draws its coordinate order from one random generator shared by the whole process, so
-    fits running side by side in threads would not be reproducible.
+    fits running side by side in threads would not be reproducible. The matrices are sent
+    to the workers pickled: joblib's default, memory-mapped temporary files, left every
+    worker waiting on the development machine (Windows) with the full 20-million-entry
+    matrix.
     """
     from joblib import Parallel, delayed
 
     matrices = feature_matrices(train.texts, valid.texts)
     settings = [(f, c, w) for f in FEATURES for c in COSTS for w in WEIGHTS]
-    return Parallel(n_jobs=jobs)(
+    return Parallel(n_jobs=jobs, max_nbytes=None)(
         delayed(_validate)(matrices[f], train.labels, valid.labels, f, c, w, seed)
         for f, c, w in settings
     )
 
 
-def evaluate(data: dict[str, Split], draws: int = 1000, seed: int = 0, jobs: int = 1) -> Evaluation:
+def evaluate(
+    data: dict[str, Split],
+    draws: int = 1000,
+    seed: int = 0,
+    jobs: int = 1,
+    log: Callable[[str], None] | None = None,
+) -> Evaluation:
+    """The protocol in the module docstring. ``log``, if given, receives one line per stage
+    with the seconds it took."""
     from sklearn.dummy import DummyClassifier
     from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
+
+    clock = time.perf_counter()
+
+    def stage(message: str) -> None:
+        nonlocal clock
+        if log is not None:
+            log(f"{message} ({time.perf_counter() - clock:.1f} s)")
+        clock = time.perf_counter()
 
     train, valid, test = data["train"], data["validation"], data["test"]
     validation = grid(train, valid, seed, jobs)
     chosen = max(validation, key=lambda row: row["macro_f1"])
+    stage(
+        f"{len(validation)} settings fitted on train and scored on validation; chosen: "
+        f"{chosen['features']}, C={chosen['cost']}, class weights {chosen['class_weight']}"
+    )
 
     weight = None if chosen["class_weight"] == "none" else chosen["class_weight"]
     model = pipeline(chosen["features"], chosen["cost"], weight, seed)
     model.fit(train.texts + valid.texts, train.labels + valid.labels)
     predicted = model.predict(test.texts)
     majority = DummyClassifier(strategy="most_frequent").fit(train.texts, train.labels)
+    stage("chosen setting refitted on train + validation and tested")
 
     labels = [label for label in LABELS if label in set(test.labels) | set(train.labels)]
     precision, recall, f1, support = precision_recall_fscore_support(
         test.labels, predicted, labels=labels, zero_division=0
     )
+    intervals = bootstrap(test.labels, predicted, draws, seed)
+    stage(f"{draws:,} bootstrap draws")
     return Evaluation(
         validation=validation,
         chosen=chosen,
         test=scores(test.labels, predicted),
         majority=scores(test.labels, majority.predict(test.texts)),
-        intervals=bootstrap(test.labels, predicted, draws, seed),
+        intervals=intervals,
         per_class={
             label: {
                 "precision": float(p),

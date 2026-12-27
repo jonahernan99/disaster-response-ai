@@ -183,8 +183,14 @@ def test_report_and_cli(tmp_path, capsys):
             tmp_path / humaid.filename(split), list(zip(part.texts, part.labels, strict=True))
         )
     out = tmp_path / "crisis_text"
-    assert main(["crisis-text", "--raw", str(tmp_path), "--out", str(out), "--draws", "50"]) == 0
-    assert "test macro F1" in capsys.readouterr().out
+    command = ["crisis-text", "--raw", str(tmp_path), "--out", str(out), "--draws", "50"]
+    assert main([*command, "--jobs", "1"]) == 0
+    printed = capsys.readouterr()
+    assert "test macro F1" in printed.out
+    stages = printed.err.splitlines()  # one line per stage, with its seconds
+    assert len(stages) == 3 and all(line.endswith(" s)") for line in stages)
+    assert stages[0].startswith("16 settings fitted on train and scored on validation; chosen: ")
+    assert stages[2].startswith("50 bootstrap draws")
 
     readme = (out / "README.md").read_text(encoding="utf-8")
     assert readme.startswith("# Module 5 (started early): sorting crisis tweets")

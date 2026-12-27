@@ -126,7 +126,10 @@ def cmd_crisis_text(args: argparse.Namespace) -> int:
     from disasterai.nlp.humaid import read_humaid
     from disasterai.nlp.report import write_report
 
-    evaluation = evaluate(read_humaid(args.raw), draws=args.draws)
+    def log(line: str) -> None:
+        print(line, file=sys.stderr, flush=True)
+
+    evaluation = evaluate(read_humaid(args.raw), draws=args.draws, jobs=args.jobs, log=log)
     path = write_report(evaluation, args.out)
     test, majority = evaluation.test, evaluation.majority
     print(
@@ -454,6 +457,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("reports/crisis_text"), help="report folder"
     )
     crisis_text.add_argument("--draws", type=int, default=1000, help="bootstrap draws")
+    crisis_text.add_argument(
+        "--jobs",
+        type=int,
+        default=4,
+        help="processes for the validation grid (default: 4; 1 fits in this process)",
+    )
     crisis_text.set_defaults(func=cmd_crisis_text)
 
     dw = commands.add_parser("dw", help="star schema for reporting and Power BI (module 4)")
