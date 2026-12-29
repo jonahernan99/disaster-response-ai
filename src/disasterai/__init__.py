@@ -1,3 +1,3 @@
 """Open-data disaster response toolkit for Canada, Colombia and the world."""
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"

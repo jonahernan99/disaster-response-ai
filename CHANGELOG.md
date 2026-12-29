@@ -2,6 +2,23 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-29
+
+Module 5 (NLP), second part: the tools for a hand-labelled Spanish test set.
+
+### Added
+
+- `nlp.spanish`: 300 UNGRD incident reports of 2023 onwards, stratified by hazard (square-root
+  allocation), near-copies dropped, 30 repeated for annotator consistency; numbers of seven
+  digits or more and e-mail addresses masked.
+- An Excel labelling sheet with a drop-down of HumAID's categories, the guide and hidden event
+  ids; its reader; agreement and Cohen's kappa on the repeats; reports whose recorded counts
+  point to a more urgent category than their label.
+- `annotations/README.md`, the labelling guide (generated, kept equal by a test): categories in
+  order of urgency with Spanish cue words, sampling, limits and licence.
+- `disasterai spanish sheet` (refuses to overwrite a sheet without `--force`) and
+  `disasterai spanish check`.
+
 ## [0.8.1] - 2026-12-27
 
 `disasterai crisis-text` runs about 8 times faster (186 s instead of 1,484 s on the full HumAID
