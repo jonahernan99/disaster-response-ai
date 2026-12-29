@@ -24,14 +24,81 @@ import random
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 
 from disasterai.events import Event
+from disasterai.nlp.humaid import LABELS
 from disasterai.nlp.text import duplicate_key
 
 SPANISH_DATASETS = ("rgre-6ak4", "2343-nuqp")
 
 
 MIN_CHARS, MAX_CHARS = 80, 1200  # shorter says nothing; longer is slow to read and rare
+
+
+SKIP = "skip: cannot tell"
+
+
+PRIORITY = (
+    "missing_or_found_people",
+    "injured_or_dead_people",
+    "displaced_people_and_evacuations",
+    "requests_or_urgent_needs",
+    "infrastructure_and_utility_damage",
+    "rescue_volunteering_or_donation_effort",
+    "caution_and_advice",
+    "sympathy_and_support",
+    "other_relevant_information",
+    "not_humanitarian",
+)
+
+
+GUIDE = {
+    "missing_or_found_people": (
+        "Someone is missing, trapped or buried, or a missing person was found (alive or dead).",
+        "desaparecido, sepultado, atrapado, búsqueda de persona, hallado",
+    ),
+    "injured_or_dead_people": (
+        "People were injured or died (not animals).",
+        "herido, lesionado, muerto, fallecido, víctima mortal, deceso",
+    ),
+    "displaced_people_and_evacuations": (
+        "People left or were moved from their homes: evacuation, shelter, relocation.",
+        "evacuación, evacuadas, albergue, damnificados sin vivienda, reubicación",
+    ),
+    "requests_or_urgent_needs": (
+        "The report asks for help or names an unmet need: food, water, shelter, machinery, "
+        "money, a declaration of public calamity to get resources.",
+        "se requiere, se solicita, necesidad, apoyo urgente, calamidad pública",
+    ),
+    "infrastructure_and_utility_damage": (
+        "Damage to homes, buildings, roads, bridges, schools, power, water or gas networks "
+        "(also blocked roads). Burned vegetation or crops alone is not infrastructure.",
+        "vivienda averiada/destruida, destechamiento, vía bloqueada, puente, acueducto",
+    ),
+    "rescue_volunteering_or_donation_effort": (
+        "A rescue, or help delivered: aid kits, food, water tankers, donations, volunteers. "
+        "Routine attendance alone ('atendido por bomberos') is not enough.",
+        "rescate, entrega de ayudas humanitarias, kits, mercados, carrotanque, donación",
+    ),
+    "caution_and_advice": (
+        "A warning, alert or safety advice: risk of more slides, river levels, recommendations.",
+        "alerta, recomendación, monitoreo, riesgo de, se recomienda",
+    ),
+    "sympathy_and_support": (
+        "Condolences, prayers or messages of support.",
+        "condolencias, solidaridad, acompañamiento",
+    ),
+    "other_relevant_information": (
+        "About the event but none of the above: it happened, an area burned, it was attended, "
+        "it is under control, cause or status.",
+        "hectáreas afectadas, liquidado, controlado, atendido, sin afectación",
+    ),
+    "not_humanitarian": (
+        "Not about an emergency: a test entry, an administrative note, an unrelated text.",
+        "",
+    ),
+}
 
 
 @dataclass
@@ -114,3 +181,112 @@ def sample(
     for report in rng.sample(chosen[:half], min(repeats, half)):
         second.insert(rng.randrange(len(second) + 1), report)
     return chosen[:half] + second
+
+
+@dataclass
+class Item:
+    number: int
+    event_id: str
+    hazard: str
+    label: str | None  # a HumAID code, SKIP, or None while unlabelled
+
+
+def choices() -> list[str]:
+    """The labels offered in the sheet, in ``PRIORITY`` order, then ``SKIP``."""
+    return [LABELS[code] for code in PRIORITY] + [SKIP]
+
+
+def write_sheet(items: list[Report], path: Path) -> None:
+    """An Excel workbook to label: one row per item with a drop-down of the categories,
+    the guide on a second sheet, the event ids on a hidden third one (so repeats are not
+    recognisable by their id)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "label"
+    sheet.append(["item", "hazard", "report (numbers masked)", "label", "note"])
+    for number, report in enumerate(items, start=1):
+        sheet.append([number, report.hazard.replace("_", " "), mask(report.text), None, None])
+    for column, width in zip("ABCDE", (6, 16, 100, 34, 30), strict=True):
+        sheet.column_dimensions[column].width = width
+    for row in sheet.iter_rows(min_row=2):
+        row[2].alignment = Alignment(wrap_text=True, vertical="top")
+        for cell in (row[0], row[1], row[3], row[4]):
+            cell.alignment = Alignment(vertical="top")
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    sheet.freeze_panes = "A2"
+
+    lists = book.create_sheet("choices")
+    for value in choices():
+        lists.append([value])
+    lists.sheet_state = "hidden"
+    menu = DataValidation(
+        type="list",
+        formula1=f"=choices!$A$1:$A${len(choices())}",
+        showErrorMessage=True,
+        errorTitle="Unknown label",
+        error="Pick a label from the list.",
+    )
+    sheet.add_data_validation(menu)
+    menu.add(f"D2:D{len(items) + 1}")
+
+    guide = book.create_sheet("guide")
+    for line in guide_rows():
+        guide.append(line)
+    guide.column_dimensions["A"].width = 34
+    guide.column_dimensions["B"].width = 90
+    guide.column_dimensions["C"].width = 60
+    for row in guide.iter_rows():
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    guide["A1"].font = Font(bold=True)
+
+    key = book.create_sheet("key")
+    key.append(["item", "event_id"])
+    for number, report in enumerate(items, start=1):
+        key.append([number, report.event_id])
+    key.sheet_state = "hidden"
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book.save(path)
+
+
+def guide_rows() -> list[list[str]]:
+    rows = [
+        [
+            "How to label",
+            "Pick the FIRST category, top to bottom, that the report supports. "
+            "Use only what the text says (not the hazard column alone). If the text is "
+            "unreadable or you cannot decide, pick 'skip: cannot tell' and add a note.",
+        ],
+        [],
+        ["category", "when", "Spanish words that often signal it"],
+    ]
+    rows += [[LABELS[code], *GUIDE[code]] for code in PRIORITY]
+    return rows
+
+
+def read_sheet(path: Path) -> list[Item]:
+    """Every item of a labelling sheet, with its label code (None while unlabelled).
+    Raises ``ValueError`` naming the items whose label is not one of ``choices``."""
+    from openpyxl import load_workbook
+
+    book = load_workbook(path, read_only=True, data_only=True)
+    ids = {n: e for n, e in book["key"].iter_rows(min_row=2, values_only=True)}
+    codes = {name: code for code, name in LABELS.items()} | {SKIP: SKIP}
+    items, unknown = [], []
+    for number, hazard, _text, label, *_ in book["label"].iter_rows(min_row=2, values_only=True):
+        if number is None:  # rows Excel keeps after the last item
+            continue
+        label = (label or "").strip() or None
+        if label is not None and label not in codes:
+            unknown.append(f"item {number}: {label!r}")
+        items.append(Item(number, ids[number], hazard, codes.get(label)))
+    book.close()
+    if unknown:
+        raise ValueError("labels not in the list: " + "; ".join(unknown))
+    return items

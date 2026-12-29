@@ -3,8 +3,11 @@
 Report texts here are made up; real ones never enter the repository.
 """
 
+import pytest
+
 from disasterai.events import Event
 from disasterai.nlp import spanish
+from disasterai.nlp.humaid import LABELS
 
 FILLER = "en la vereda se presentó el evento y fue atendido por el consejo municipal de gestión"
 
@@ -86,3 +89,47 @@ def test_sample_stratifies_skips_copies_and_hides_repeats_in_the_second_half():
     hazards = [r.hazard for r in {r.event_id: r for r in items}.values()]
     assert hazards.count("wildfire") == 40 and hazards.count("flood") == 20  # sqrt(400):sqrt(100)
     assert spanish.sample(reports, size=60, repeats=10, seed=1) == items
+
+
+def label_sheet(path, labels):
+    """Fill the label column as Excel would, from item number to the shown name."""
+    from openpyxl import load_workbook
+
+    book = load_workbook(path)
+    for number, label in labels.items():
+        book["label"].cell(row=number + 1, column=4, value=label)
+    book.save(path)
+
+
+def test_sheet_round_trip(tmp_path):
+    from openpyxl import load_workbook
+
+    reports = [
+        spanish.Report(f"CO-{n}", "flood", 2024, f"inundación en el barrio {n}, celular 3107863717")
+        for n in range(1, 5)
+    ] + [spanish.Report("CO-1", "flood", 2024, "inundación en el barrio 1, celular 3107863717")]
+    path = tmp_path / "sheet.xlsx"
+    spanish.write_sheet(reports, path)
+
+    book = load_workbook(path)
+    assert book["label"]["C2"].value == "inundación en el barrio 1, celular [número]"
+    assert book["key"].sheet_state == "hidden" and book["choices"].sheet_state == "hidden"
+    assert [c.value for c in book["choices"]["A"]] == spanish.choices()
+    assert str(book["label"].data_validations.dataValidation[0].sqref) == "D2:D6"
+    assert [row[0] for row in book["guide"].iter_rows(min_row=4, values_only=True)] == [
+        LABELS[code] for code in spanish.PRIORITY
+    ]
+
+    label_sheet(path, {1: LABELS["injured_or_dead_people"], 2: spanish.SKIP, 5: "not humanitarian"})
+    items = spanish.read_sheet(path)
+    assert [(i.number, i.event_id, i.label) for i in items] == [
+        (1, "CO-1", "injured_or_dead_people"),
+        (2, "CO-2", spanish.SKIP),
+        (3, "CO-3", None),
+        (4, "CO-4", None),
+        (5, "CO-1", "not_humanitarian"),
+    ]
+
+    label_sheet(path, {3: "flooding"})
+    with pytest.raises(ValueError, match="item 3: 'flooding'"):
+        spanish.read_sheet(path)
