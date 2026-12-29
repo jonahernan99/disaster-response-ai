@@ -12,8 +12,6 @@ from disasterai.nlp import spanish
 from disasterai.nlp.humaid import LABELS
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
 FILLER = "en la vereda se presentó el evento y fue atendido por el consejo municipal de gestión"
 
 
@@ -203,3 +201,29 @@ def test_committed_guide_is_the_generated_one():
     committed = (ROOT / "annotations" / "README.md").read_text(encoding="utf-8")
     assert committed == spanish.guide_markdown()
     assert tuple(spanish.GUIDE) == spanish.PRIORITY and set(spanish.GUIDE) == set(LABELS)
+
+
+def test_cli_sheet_and_check(tmp_path, capsys):
+    from disasterai.cli import main
+    from disasterai.events import write_events
+
+    events_csv = tmp_path / "events.csv"
+    write_events([event(n, deaths=1 if n == 7 else None) for n in range(40)], events_csv)
+    sheet = tmp_path / "sheet.xlsx"
+    common = ["--events", str(events_csv)]
+    command = ["spanish", "sheet", *common, "--out", str(sheet), "--size", "20", "--repeats", "4"]
+    assert main(command) == 0
+    assert "24 items (4 repeats) from 40 Spanish reports" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--force"):
+        main(command)
+
+    items = spanish.read_sheet(sheet)
+    label_sheet(sheet, {i.number: "other relevant information" for i in items})
+    labels = tmp_path / "labels.csv"
+    assert main(["spanish", "check", *common, "--sheet", str(sheet), "--labels", str(labels)]) == 0
+    out = capsys.readouterr().out
+    assert "labelled 24 of 24 items (0 skipped)" in out
+    assert "repeats: 4 pairs, 100% the same, Cohen's kappa 1.00" in out
+    if "CO-rgre-6ak4-000007" in {i.event_id for i in items}:
+        assert "but the source records deaths 1" in out
+    assert len(spanish.read_labels(labels)) == 20

@@ -10,6 +10,7 @@ from disasterai import __version__
 
 DEFAULT_RAW = Path("data/raw")
 DEFAULT_PROCESSED = Path("data/processed")
+SPANISH_SHEET = Path("data/labelling/ungrd-spanish.xlsx")  # outside git: report texts
 
 
 def cmd_sources(args: argparse.Namespace) -> int:
@@ -118,6 +119,50 @@ def cmd_relief(args: argparse.Namespace) -> int:
             f"Q-learning {reached['Q-learning']}, hindsight {reached['hindsight']} severe events"
         )
     print(f"report: {path}")
+    return 0
+
+
+def cmd_spanish_sheet(args: argparse.Namespace) -> int:
+    from disasterai.events import read_events
+    from disasterai.nlp import spanish
+
+    if args.out.exists() and not args.force:
+        raise SystemExit(f"{args.out} exists and may hold labels; give --force to replace it")
+    candidates = spanish.reports(read_events(args.events))
+    items = spanish.sample(candidates, size=args.size, repeats=args.repeats, seed=args.seed)
+    spanish.write_sheet(items, args.out)
+    print(
+        f"{len(items)} items ({len(items) - len({r.event_id for r in items})} repeats) "
+        f"from {len(candidates):,} Spanish reports: {args.out}"
+    )
+    return 0
+
+
+def cmd_spanish_check(args: argparse.Namespace) -> int:
+    from disasterai.events import read_events
+    from disasterai.nlp import spanish
+    from disasterai.nlp.humaid import LABELS
+
+    items = spanish.read_sheet(args.sheet)
+    done = [i for i in items if i.label is not None]
+    skipped = sum(i.label == spanish.SKIP for i in done)
+    print(f"labelled {len(done)} of {len(items)} items ({skipped} skipped)")
+    agreement = spanish.repeats(items)
+    if agreement["pairs"]:
+        print(
+            f"repeats: {agreement['pairs']} pairs, {agreement['agreement']:.0%} the same, "
+            f"Cohen's kappa {agreement['kappa']:.2f}"
+        )
+    events = {e.event_id: e for e in read_events(args.events)}
+    for row in spanish.disagreements(items, events):
+        counts = ", ".join(f"{k} {v}" for k, v in row["counts"].items())
+        print(
+            f"item {row['item']}: labelled {LABELS[row['label']]}, but the source records {counts}"
+        )
+    if args.labels:
+        labels = spanish.first_labels(items)
+        spanish.write_labels(labels, args.labels)
+        print(f"{len(labels)} labels: {args.labels}")
     return 0
 
 
@@ -464,6 +509,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="processes for the validation grid (default: 4; 1 fits in this process)",
     )
     crisis_text.set_defaults(func=cmd_crisis_text)
+
+    spanish = commands.add_parser(
+        "spanish", help="hand-labelled Spanish test set from UNGRD reports (module 5)"
+    )
+    spanish_commands = spanish.add_subparsers(
+        dest="spanish_command", metavar="spanish_command", required=True
+    )
+    sheet = spanish_commands.add_parser("sheet", help="write the Excel sheet to label")
+    check = spanish_commands.add_parser(
+        "check", help="read the sheet: progress, consistency, reports worth a second look"
+    )
+    for command in (sheet, check):
+        command.add_argument(
+            "--events", type=Path, default=DEFAULT_PROCESSED / "events.csv", help="events table"
+        )
+    sheet.add_argument("--out", type=Path, default=SPANISH_SHEET, help="sheet to write")
+    sheet.add_argument("--size", type=int, default=300, help="reports to label")
+    sheet.add_argument("--repeats", type=int, default=30, help="reports shown twice")
+    sheet.add_argument("--seed", type=int, default=0)
+    sheet.add_argument("--force", action="store_true", help="replace an existing sheet")
+    check.add_argument("--sheet", type=Path, default=SPANISH_SHEET, help="labelled sheet")
+    check.add_argument(
+        "--labels",
+        type=Path,
+        help="also write event ids and labels here (no text), e.g. annotations/ungrd-spanish.csv",
+    )
+    sheet.set_defaults(func=cmd_spanish_sheet)
+    check.set_defaults(func=cmd_spanish_check)
 
     dw = commands.add_parser("dw", help="star schema for reporting and Power BI (module 4)")
     dw_commands = dw.add_subparsers(dest="dw_command", metavar="dw_command", required=True)
