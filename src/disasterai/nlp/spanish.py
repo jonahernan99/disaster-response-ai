@@ -32,13 +32,8 @@ from disasterai.nlp.humaid import LABELS
 from disasterai.nlp.text import duplicate_key
 
 SPANISH_DATASETS = ("rgre-6ak4", "2343-nuqp")
-
-
 MIN_CHARS, MAX_CHARS = 80, 1200  # shorter says nothing; longer is slow to read and rare
-
-
 SKIP = "skip: cannot tell"
-
 
 PRIORITY = (
     "missing_or_found_people",
@@ -52,7 +47,6 @@ PRIORITY = (
     "other_relevant_information",
     "not_humanitarian",
 )
-
 
 GUIDE = {
     "missing_or_found_people": (
@@ -120,8 +114,6 @@ def reports(events: list[Event]) -> list[Report]:
 
 
 LONG_NUMBER = re.compile(r"\d(?:[ .-]?\d)+")  # digits, at most one separator apart
-
-
 EMAIL = re.compile(r"\S+@\S+\.\w+")
 
 
@@ -269,6 +261,61 @@ def guide_rows() -> list[list[str]]:
     ]
     rows += [[LABELS[code], *GUIDE[code]] for code in PRIORITY]
     return rows
+
+
+def guide_markdown() -> str:
+    """The labelling guide as Markdown, committed as annotations/README.md."""
+    lines = [
+        "# Spanish test set: labelling guide",
+        "",
+        "Labels for UNGRD incident reports (Colombia, 2023 onwards), with HumAID's ten "
+        "humanitarian categories, so models trained on English tweets can be scored on "
+        "Spanish reports. The report texts are not in this repository (they name people and "
+        "carry identity card and phone numbers): `ungrd-spanish.csv` holds only event ids "
+        "and labels; `disasterai spanish sheet` rebuilds the texts from the UNGRD data.",
+        "",
+        "Pick the **first** category, top to bottom, that the report supports. Use only what "
+        "the text says (not the hazard column alone); when the text is unreadable or "
+        f"undecidable, use *{SKIP}* and leave a note.",
+        "",
+        "| # | Category | When | Spanish words that often signal it |",
+        "|---:|---|---|---|",
+    ]
+    for rank, code in enumerate(PRIORITY, start=1):
+        when, cues = GUIDE[code]
+        lines.append(f"| {rank} | {LABELS[code]} | {when} | {cues or '-'} |")
+    lines += [
+        "",
+        "## How the reports were chosen",
+        "",
+        "- From the 22,541 UNGRD reports of 2023 onwards that carry a comment (datasets "
+        "`rgre-6ak4`, CC BY-SA 4.0, and `2343-nuqp`, CC BY 4.0, on datos.gov.co).",
+        f"- Comments of {MIN_CHARS}-{MAX_CHARS} characters; near-copies (the same words once "
+        "numbers and links are set aside: offices paste templates) kept once.",
+        "- 300 reports stratified by hazard, each hazard's share proportional to the square "
+        "root of its reports: wildfires, over half of all reports, are about 30% of the "
+        "sample. Category shares in the sample are therefore not those of all reports.",
+        "- 30 of the first 150 reports appear again among the last 180, so the annotator's "
+        "consistency is measured (Cohen's kappa). The first label of a repeated report is "
+        "the one kept.",
+        "- In the sheet, numbers of seven digits or more (identity cards, phones) and e-mail "
+        "addresses are masked.",
+        "",
+        "## What this set can and cannot show",
+        "",
+        "These are official incident reports, not tweets: a model trained on HumAID and "
+        "scored here faces a change of language and of genre at once, and a low score does "
+        "not say which of the two caused it. Some categories will be rare or absent (UNGRD "
+        "reports seldom carry condolences or requests in the comment); per-category scores "
+        "are reported with their support. `disasterai spanish check` lists labelled reports "
+        "whose recorded counts (deaths, injured, missing, evacuated, homes) point to a more "
+        "urgent category than their label, for a second look.",
+        "",
+        "The labels in `ungrd-spanish.csv` are released under CC BY-SA 4.0, like the "
+        "reports they describe.",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def read_sheet(path: Path) -> list[Item]:

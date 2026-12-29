@@ -3,11 +3,16 @@
 Report texts here are made up; real ones never enter the repository.
 """
 
+from pathlib import Path
+
 import pytest
 
 from disasterai.events import Event
 from disasterai.nlp import spanish
 from disasterai.nlp.humaid import LABELS
+
+ROOT = Path(__file__).resolve().parents[1]
+
 
 FILLER = "en la vereda se presentó el evento y fue atendido por el consejo municipal de gestión"
 
@@ -192,3 +197,9 @@ def test_labels_file_round_trip(tmp_path):
     path.write_text("event_id,label\nCO-1,flooding\n", encoding="utf-8")
     with pytest.raises(ValueError, match="flooding"):
         spanish.read_labels(path)
+
+
+def test_committed_guide_is_the_generated_one():
+    committed = (ROOT / "annotations" / "README.md").read_text(encoding="utf-8")
+    assert committed == spanish.guide_markdown()
+    assert tuple(spanish.GUIDE) == spanish.PRIORITY and set(spanish.GUIDE) == set(LABELS)
