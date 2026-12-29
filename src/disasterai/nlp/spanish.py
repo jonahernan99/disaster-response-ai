@@ -19,10 +19,11 @@ category applies, with the Spanish words that usually signal it.
 
 from __future__ import annotations
 
+import csv
 import math
 import random
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -290,3 +291,90 @@ def read_sheet(path: Path) -> list[Item]:
     if unknown:
         raise ValueError("labels not in the list: " + "; ".join(unknown))
     return items
+
+
+def cohen_kappa(first: list[str], second: list[str]) -> float:
+    """Agreement beyond chance between two labellings of the same items."""
+    n = len(first)
+    observed = sum(a == b for a, b in zip(first, second, strict=True)) / n
+    a, b = Counter(first), Counter(second)
+    expected = sum(a[k] * b[k] for k in a) / n**2
+    return 1.0 if expected == 1 else (observed - expected) / (1 - expected)
+
+
+def repeats(items: list[Item]) -> dict:
+    """How often the two labels of a repeated report agree (both labelled, neither skipped)."""
+    by_event = defaultdict(list)
+    for item in items:
+        by_event[item.event_id].append(item.label)
+    pairs = [
+        (labels[0], labels[1])
+        for labels in by_event.values()
+        if len(labels) == 2 and all(x not in (None, SKIP) for x in labels)
+    ]
+    if not pairs:
+        return {"pairs": 0, "agreement": None, "kappa": None}
+    first, second = zip(*pairs, strict=True)
+    return {
+        "pairs": len(pairs),
+        "agreement": sum(a == b for a, b in pairs) / len(pairs),
+        "kappa": cohen_kappa(list(first), list(second)),
+    }
+
+
+# A count the source reports that the label should outrank, if the text agrees with it.
+SIGNALS = {
+    "missing_or_found_people": ("missing",),
+    "injured_or_dead_people": ("deaths", "injured"),
+    "displaced_people_and_evacuations": ("evacuated",),
+    "infrastructure_and_utility_damage": ("homes_destroyed", "homes_damaged"),
+}
+
+
+def disagreements(items: list[Item], events: dict[str, Event]) -> list[dict]:
+    """Labelled reports whose structured counts point to a more urgent category than their
+    label: e.g. two deaths recorded but labelled infrastructure damage.
+
+    Not errors: the comment may not mention what the counts record, and a UNGRD zero may
+    mean "not recorded". They are the reports worth a second look.
+    """
+    rank = {code: i for i, code in enumerate(PRIORITY)}
+    found, done = [], set()
+    for item in items:
+        if item.label in (None, SKIP) or item.event_id in done:
+            continue
+        done.add(item.event_id)
+        event = events[item.event_id]
+        for code, fields in SIGNALS.items():
+            counts = {f: getattr(event, f) for f in fields if (getattr(event, f) or 0) > 0}
+            if counts and rank[code] < rank[item.label]:
+                found.append({"item": item.number, "label": item.label, "counts": counts})
+                break
+    return found
+
+
+def first_labels(items: list[Item]) -> dict[str, str]:
+    """Event id to label, keeping the first label of a repeated report; unlabelled and
+    skipped items left out."""
+    labels: dict[str, str] = {}
+    for item in items:
+        if item.label not in (None, SKIP):
+            labels.setdefault(item.event_id, item.label)
+    return labels
+
+
+def write_labels(labels: dict[str, str], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["event_id", "label"])
+        writer.writerows(sorted(labels.items()))
+
+
+def read_labels(path: Path) -> dict[str, str]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        labels = {row["event_id"]: row["label"] for row in csv.DictReader(handle)}
+    unknown = sorted(set(labels.values()) - set(LABELS))
+    if unknown:
+        raise ValueError(f"unknown labels in {path}: {', '.join(unknown)}")
+    return labels

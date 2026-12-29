@@ -129,7 +129,66 @@ def test_sheet_round_trip(tmp_path):
         (4, "CO-4", None),
         (5, "CO-1", "not_humanitarian"),
     ]
+    assert spanish.first_labels(items) == {"CO-1": "injured_or_dead_people"}
 
     label_sheet(path, {3: "flooding"})
     with pytest.raises(ValueError, match="item 3: 'flooding'"):
         spanish.read_sheet(path)
+
+
+def test_kappa_and_repeats():
+    from sklearn.metrics import cohen_kappa_score
+
+    first = ["a", "a", "b", "b", "c", "a", "b", "c"]
+    second = ["a", "b", "b", "b", "c", "a", "a", "c"]
+    assert spanish.cohen_kappa(first, second) == pytest.approx(cohen_kappa_score(first, second))
+    assert spanish.cohen_kappa(["a", "a"], ["a", "a"]) == 1.0
+
+    item = spanish.Item
+    items = [
+        item(1, "e1", "flood", "caution_and_advice"),
+        item(2, "e2", "flood", "not_humanitarian"),
+        item(3, "e3", "flood", spanish.SKIP),
+        item(4, "e1", "flood", "caution_and_advice"),
+        item(5, "e2", "flood", "other_relevant_information"),
+        item(6, "e3", "flood", "not_humanitarian"),  # first was skipped: not a pair
+    ]
+    result = spanish.repeats(items)
+    assert result["pairs"] == 2 and result["agreement"] == 0.5
+    assert spanish.repeats(items[:3]) == {"pairs": 0, "agreement": None, "kappa": None}
+
+
+def test_disagreements_point_to_more_urgent_recorded_counts():
+    events = {
+        "e1": event(1, deaths=2, homes_damaged=3),
+        "e2": event(2, homes_damaged=0, injured=0),  # zeros say nothing
+        "e3": event(3, injured=1),
+        "e4": event(4, homes_destroyed=1),
+    }
+    for key, value in events.items():
+        value.event_id = key
+    item = spanish.Item
+    items = [
+        item(1, "e1", "flood", "infrastructure_and_utility_damage"),  # deaths outrank it
+        item(2, "e2", "flood", "other_relevant_information"),
+        item(3, "e3", "flood", "injured_or_dead_people"),
+        item(4, "e4", "flood", "missing_or_found_people"),  # more urgent than the counts
+        item(5, "e1", "flood", "other_relevant_information"),  # repeat: judged once
+    ]
+    assert spanish.disagreements(items, events) == [
+        {"item": 1, "label": "infrastructure_and_utility_damage", "counts": {"deaths": 2}}
+    ]
+
+
+def test_labels_file_round_trip(tmp_path):
+    path = tmp_path / "labels.csv"
+    spanish.write_labels({"CO-2": "caution_and_advice", "CO-1": "not_humanitarian"}, path)
+    assert path.read_text(encoding="utf-8").splitlines() == [
+        "event_id,label",
+        "CO-1,not_humanitarian",
+        "CO-2,caution_and_advice",
+    ]
+    assert spanish.read_labels(path) == {"CO-1": "not_humanitarian", "CO-2": "caution_and_advice"}
+    path.write_text("event_id,label\nCO-1,flooding\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="flooding"):
+        spanish.read_labels(path)
