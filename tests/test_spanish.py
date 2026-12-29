@@ -1,0 +1,88 @@
+"""The Spanish test set: sampling UNGRD reports, the labelling sheet and its checks.
+
+Report texts here are made up; real ones never enter the repository.
+"""
+
+from disasterai.events import Event
+from disasterai.nlp import spanish
+
+FILLER = "en la vereda se presentó el evento y fue atendido por el consejo municipal de gestión"
+
+
+def event(number, hazard="flood", text=None, dataset="rgre-6ak4", country="CO", **counts):
+    return Event(
+        event_id=f"CO-{dataset}-{number:06d}",
+        country=country,
+        source="UNGRD",
+        dataset=dataset,
+        start_date="2024-05-01",
+        end_date=None,
+        raw_type=hazard,
+        hazard=hazard,
+        hazard_group="hydrological",
+        description=f"{text or FILLER} informe {spanish_words(number)}",
+        **counts,
+    )
+
+
+def spanish_words(number):  # distinct words per report, so none is a near-copy
+    names = ["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "cero"]
+    return " ".join(names[int(d)] for d in str(number))
+
+
+def test_reports_keep_spanish_ungrd_comments_only():
+    events = [
+        event(1),
+        event(2, dataset="2343-nuqp"),
+        event(3, dataset="wwkg-r6te"),  # 2019-2022: no comments
+        event(4, country="CA"),
+    ]
+    events.append(Event(**{**events[0].__dict__, "event_id": "CO-x", "description": None}))
+    assert [r.event_id for r in spanish.reports(events)] == [events[0].event_id, events[1].event_id]
+
+
+def test_mask_hides_identity_and_phone_numbers_but_keeps_dates_and_counts():
+    text = (
+        "PROPIETARIO: C.C. NO. 4.925.846 CELULAR: 310 786 3717 CORREO pepe@correo.com "
+        "FECHA 31/07/2023 HORA 17:54 AFECTACIÓN: 12 HECTÁREAS, 1507 PALOS - 557"
+    )
+    assert spanish.mask(text) == (
+        "PROPIETARIO: C.C. NO. [número] CELULAR: [número] CORREO [correo] "
+        "FECHA 31/07/2023 HORA 17:54 AFECTACIÓN: 12 HECTÁREAS, 1507 PALOS - 557"
+    )
+    # a count next to a year reads like a seven-digit landline: privacy wins
+    assert spanish.mask("CASA 557 2024 - 617") == "CASA [número] - 617"
+
+
+def test_allocate_by_square_root_and_never_beyond_the_reports():
+    assert spanish.allocate({"wildfire": 900, "flood": 100, "storm": 0}, 40) == {
+        "wildfire": 30,
+        "flood": 10,
+    }
+    # flood's remainder is the largest, but it has only one report
+    assert spanish.allocate({"wildfire": 100, "flood": 1}, 20) == {"wildfire": 19, "flood": 1}
+    assert spanish.allocate({"wildfire": 3, "flood": 2}, 40) == {"wildfire": 3, "flood": 2}
+
+
+def test_sample_stratifies_skips_copies_and_hides_repeats_in_the_second_half():
+    events = [event(n, "wildfire") for n in range(400)] + [
+        event(n, "flood") for n in range(400, 500)
+    ]
+    events.append(event(999, text="corto"))  # under MIN_CHARS once the filler is gone
+    events[-1].description = "corto"
+    copy = event(1, "wildfire")  # the same words as report 1 with other numbers
+    copy.event_id, copy.description = "CO-copy", events[1].description + " 12 hectáreas 2024"
+    events[1].description += " 3 hectáreas 2023"
+    reports = spanish.reports(events + [copy])
+
+    items = spanish.sample(reports, size=60, repeats=10, seed=1)
+    ids = [r.event_id for r in items]
+    assert len(items) == 70 and len(set(ids)) == 60
+    assert "CO-rgre-6ak4-000999" not in ids
+    assert not {"CO-copy", "CO-rgre-6ak4-000001"} <= set(ids)
+    first, second = ids[:30], ids[30:]
+    repeated = {i for i in ids if ids.count(i) == 2}
+    assert len(repeated) == 10 and repeated <= set(first) and repeated <= set(second)
+    hazards = [r.hazard for r in {r.event_id: r for r in items}.values()]
+    assert hazards.count("wildfire") == 40 and hazards.count("flood") == 20  # sqrt(400):sqrt(100)
+    assert spanish.sample(reports, size=60, repeats=10, seed=1) == items
