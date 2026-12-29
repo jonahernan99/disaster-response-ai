@@ -34,7 +34,7 @@ solutions or group work.
 | Principles of Data Analytics | 1 | [Seasonality, regional mix, impacts and El Niño / La Niña](reports/analytics/README.md): chi-square, Kruskal-Wallis vs. ANOVA, permutation tests | Done |
 | Advanced Databases | 1 | [PostgreSQL + PostGIS store, indexes and query plans](reports/databases/README.md); live USGS and GDACS alerts ingested by concurrent writers | Done |
 | Machine Learning | 1 | [Hazard profiles of municipalities](reports/profiles/README.md) (PCA, k-means), a [triage model for severe emergencies](reports/impact/README.md) and a [relief-team simulator](reports/relief/README.md) (Q-learning against simple rules) | Done |
-| Computational Linguistics / NLP | 2 | [Crisis-tweet classifier, linear baseline](reports/crisis_text/README.md) (HumAID); next: transformers and a cross-lingual test on Spanish | In progress (started early) |
+| Computational Linguistics / NLP | 2 | [Crisis-tweet classifier, linear baseline](reports/crisis_text/README.md) (HumAID); Spanish test set being labelled; next: transformers | In progress (started early) |
 | Neural Networks and Deep Learning | 2 | Building-damage model (Siamese U-Net) trained on xBD | Planned |
 | Data Warehousing and Visualization | 2 | [Star schema with reconciliation and a Power BI export](reports/warehouse/README.md); next: the operations dashboard | In progress (started early) |
 | Image Processing and Pattern Recognition | 3 | Image registration, change detection, morphology; test on the 2026 Colombia earthquake | Planned |
@@ -315,6 +315,15 @@ gives no event per tweet, so that cannot be tested yet.
 
 ![F1 by category](reports/crisis_text/figures/per_class.png)
 
+**Spanish test set** (`disasterai spanish`, [labelling guide](annotations/README.md); labelling
+in progress). HumAID is English, so 300 Spanish UNGRD incident reports from 2023 onwards are
+being labelled by hand with the same ten categories, stratified by hazard, with 30 shown twice
+to measure the annotator's consistency (Cohen's kappa). They are official reports, not tweets:
+a score on them mixes a change of language with a change of genre. The comments name people
+and carry identity card and phone numbers, so their text never enters the repository: the
+sheet is written outside it with long numbers masked, and only event ids and labels are
+committed.
+
 ## Usage
 
 ```bash
@@ -340,6 +349,8 @@ disasterai relief             # reports/relief: relief-team simulator, about 6 m
 
 # module 5: needs the nlp extra (DuckDB, scikit-learn); HumAID comes with `download`
 disasterai crisis-text        # reports/crisis_text: crisis-tweet baseline, about 3-4 minutes
+disasterai spanish sheet      # data/labelling: Excel sheet of 300 Spanish reports to label
+disasterai spanish check --labels annotations/ungrd-spanish.csv  # progress, kappa, second looks
 ```
 
 The database tests run when `DISASTERAI_TEST_DSN` points to such a server (each test works in
